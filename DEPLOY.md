@@ -12,7 +12,7 @@
 
 ```bash
 cd /opt
-git clone https://github.com/ArthurMonsores13/P2-Backend-Coletania-Livros.git bill_control
+git clone https://github.com/ArthurMonsores13/bill_control_app.git bill_control
 cd bill_control
 
 # Instalar dependências do servidor
