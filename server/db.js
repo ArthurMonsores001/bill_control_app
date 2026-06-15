@@ -1,4 +1,4 @@
-import { DatabaseSync } from 'node:sqlite';
+import Database from 'better-sqlite3';
 import { mkdirSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -8,7 +8,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 mkdirSync(join(__dirname, 'data'), { recursive: true });
 mkdirSync(join(__dirname, 'uploads'), { recursive: true });
 
-const db = new DatabaseSync(join(__dirname, 'data/db.sqlite'));
+const db = new Database(join(__dirname, 'data/db.sqlite'));
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS despesas (

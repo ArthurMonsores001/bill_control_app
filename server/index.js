@@ -100,8 +100,8 @@ app.post('/api/despesas', requireAuth, express.json({ limit: '1mb' }), (req, res
   db.prepare(`
     INSERT INTO despesas (id, data, descricao, beneficiario, tipo_documento,
       forma_pagamento, categoria, valor, observacao, confianca, perfil, tem_imagem, tipo_arquivo)
-    VALUES (:id, :data, :descricao, :beneficiario, :tipo_documento,
-      :forma_pagamento, :categoria, :valor, :observacao, :confianca, :perfil, :tem_imagem, :tipo_arquivo)
+    VALUES (@id, @data, @descricao, @beneficiario, @tipo_documento,
+      @forma_pagamento, @categoria, @valor, @observacao, @confianca, @perfil, @tem_imagem, @tipo_arquivo)
   `).run({
     id: d.id, data: d.data || null, descricao: d.descricao || null,
     beneficiario: d.beneficiario || null, tipo_documento: d.tipo_documento || null,
@@ -118,11 +118,11 @@ app.put('/api/despesas/:id', requireAuth, express.json({ limit: '1mb' }), (req, 
   const d = req.body;
   db.prepare(`
     UPDATE despesas SET
-      data=:data, descricao=:descricao, beneficiario=:beneficiario,
-      tipo_documento=:tipo_documento, forma_pagamento=:forma_pagamento,
-      categoria=:categoria, valor=:valor, observacao=:observacao,
-      confianca=:confianca, perfil=:perfil, tem_imagem=:tem_imagem, tipo_arquivo=:tipo_arquivo
-    WHERE id=:id
+      data=@data, descricao=@descricao, beneficiario=@beneficiario,
+      tipo_documento=@tipo_documento, forma_pagamento=@forma_pagamento,
+      categoria=@categoria, valor=@valor, observacao=@observacao,
+      confianca=@confianca, perfil=@perfil, tem_imagem=@tem_imagem, tipo_arquivo=@tipo_arquivo
+    WHERE id=@id
   `).run({
     id: req.params.id,
     data: d.data || null, descricao: d.descricao || null,
@@ -184,13 +184,12 @@ app.post('/api/migrate', requireAuth, express.json({ limit: '50mb' }), (req, res
   const insD = db.prepare(`
     INSERT OR IGNORE INTO despesas (id, data, descricao, beneficiario, tipo_documento,
       forma_pagamento, categoria, valor, observacao, confianca, perfil, tem_imagem, tipo_arquivo)
-    VALUES (:id, :data, :descricao, :beneficiario, :tipo_documento,
-      :forma_pagamento, :categoria, :valor, :observacao, :confianca, :perfil, :tem_imagem, :tipo_arquivo)
+    VALUES (@id, @data, @descricao, @beneficiario, @tipo_documento,
+      @forma_pagamento, @categoria, @valor, @observacao, @confianca, @perfil, @tem_imagem, @tipo_arquivo)
   `);
   const insC = db.prepare('INSERT OR IGNORE INTO categorias (id, nome, cor) VALUES (?, ?, ?)');
 
-  db.exec('BEGIN');
-  try {
+  db.transaction(() => {
     for (const d of despesas) {
       insD.run({
         id: d.id, data: d.data || null, descricao: d.descricao || null,
@@ -203,11 +202,7 @@ app.post('/api/migrate', requireAuth, express.json({ limit: '50mb' }), (req, res
       });
     }
     for (const c of categorias) insC.run(c.id, c.nome, c.cor);
-    db.exec('COMMIT');
-  } catch (e) {
-    db.exec('ROLLBACK');
-    throw e;
-  }
+  })();
 
   res.json({ ok: true, despesas: despesas.length, categorias: categorias.length });
 });
