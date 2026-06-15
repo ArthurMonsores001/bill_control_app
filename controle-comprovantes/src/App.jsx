@@ -1447,6 +1447,11 @@ function AbaDashboard({ docs, irParaAdicionar, categorias, cores }) {
     const mesAtual = monthKey(todayIso());
     const totalMes = docsVisiveis.filter((d) => monthKey(d.data) === mesAtual).reduce((s, d) => s + (d.valor || 0), 0);
 
+    const hojeIso = todayIso();
+    const docsHoje = docsVisiveis.filter((d) => d.data === hojeIso);
+    const gastoHoje = docsHoje.reduce((s, d) => s + (d.valor || 0), 0);
+    const qtdHoje = docsHoje.length;
+
     const porMes = {};
     const porForma = {};
     const porCategoria = {};
@@ -1470,7 +1475,7 @@ function AbaDashboard({ docs, irParaAdicionar, categorias, cores }) {
       .map((k) => ({ chave: k, name: FORMAS[k] || k, value: Math.round(porForma[k] * 100) / 100 }))
       .sort((a, b) => b.value - a.value);
 
-    return { total, totalMes, serieMensal, mediaMensal, seriePizza, porCategoria };
+    return { total, totalMes, serieMensal, mediaMensal, gastoHoje, qtdHoje, seriePizza, porCategoria };
   }, [docsVisiveis, cats]);
 
   if (docs.length === 0) {
@@ -1523,7 +1528,7 @@ function AbaDashboard({ docs, irParaAdicionar, categorias, cores }) {
 
       <div className="grade-stats">
         <StatCard rotulo={'Gasto em ' + tituloMes} valor={brl(gastoMes)} />
-        <StatCard rotulo="Média mensal" valor={brl(agregados.mediaMensal)} />
+        <StatCard rotulo="Gasto hoje" valor={brl(agregados.gastoHoje)} detalhe={agregados.qtdHoje === 1 ? '1 registro hoje' : agregados.qtdHoje + ' registros hoje'} />
         <StatCard rotulo="Total registrado" valor={brl(agregados.total)} />
         <StatCard rotulo="Documentos" valor={String(docsVisiveis.length)} detalhe="comprovantes e contas" />
       </div>
@@ -1610,20 +1615,8 @@ function AbaDashboard({ docs, irParaAdicionar, categorias, cores }) {
 /* ============================ aba: despesas ============================ */
 
 function VisorComprovante({ docId, titulo, onFechar }) {
-  const [url, setUrl] = useState('');
+  const url = `/api/despesas/${docId}/imagem`;
   const [erro, setErro] = useState('');
-
-  useEffect(() => {
-    let u = '';
-    let ativo = true;
-    obterImagem(docId).then((blob) => {
-      if (!ativo) return;
-      if (!blob) { setErro('Comprovante não encontrado neste navegador.'); return; }
-      u = URL.createObjectURL(blob);
-      setUrl(u);
-    }).catch(() => { if (ativo) setErro('Erro ao carregar o comprovante.'); });
-    return () => { ativo = false; if (u) URL.revokeObjectURL(u); };
-  }, [docId]);
 
   useEffect(() => {
     const fechar = (e) => { if (e.key === 'Escape') onFechar(); };
@@ -1642,10 +1635,8 @@ function VisorComprovante({ docId, titulo, onFechar }) {
         </div>
         {erro ? (
           <p className="visor-aviso">{erro}</p>
-        ) : url ? (
-          <img className="visor-img" src={url} alt="Comprovante da despesa" />
         ) : (
-          <p className="visor-aviso"><Loader2 size={15} className="girar" /> Carregando…</p>
+          <img className="visor-img" src={url} alt="Comprovante da despesa" onError={() => setErro('Imagem não disponível')} />
         )}
       </div>
     </div>
@@ -1871,6 +1862,8 @@ function AbaDespesas({ docs, onExcluir, onEditar, categorias, cores, onCriarCate
 
 export default function App() {
   const [autenticado, setAutenticado] = useState(null);
+  const [temDadosLocais, setTemDadosLocais] = useState(false);
+  const [migrando, setMigrando] = useState(false);
   const [aba, setAba] = useState('dashboard');
   const [docs, setDocs] = useState([]);
   const [cats, setCats] = useState([]);
@@ -1879,13 +1872,22 @@ export default function App() {
 
   useEffect(() => {
     fetch('/api/auth-check')
-      .then((r) => {
+      .then(async (r) => {
         if (r.ok) {
           setAutenticado(true);
-          const d = carregarDocs();
-          setDocs(Array.isArray(d) ? d : []);
-          const c = carregarCats();
-          setCats(Array.isArray(c) ? c : []);
+          const [despesas, categorias] = await Promise.all([
+            fetch('/api/despesas').then(r => r.json()).catch(() => []),
+            fetch('/api/categorias').then(r => r.json()).catch(() => [])
+          ]);
+          setDocs(Array.isArray(despesas) ? despesas : []);
+          setCats(Array.isArray(categorias) ? categorias : []);
+          const dadosLocais = localStorage.getItem('comprovantes-docs-v1');
+          if (dadosLocais) {
+            try {
+              const parsed = JSON.parse(dadosLocais);
+              if (Array.isArray(parsed) && parsed.length > 0) setTemDadosLocais(true);
+            } catch {}
+          }
         } else {
           setAutenticado(false);
         }
@@ -1906,15 +1908,21 @@ export default function App() {
     return m;
   }, [cats]);
 
-  const criarCategoria = (nome) => {
+  const criarCategoria = async (nome) => {
     const existente = cats.find((c) => c.nome.toLowerCase() === nome.toLowerCase());
     if (existente) return existente.id;
     const id = 'cat-' + novoId();
-    setCats((prev) => {
-      const novos = [...prev, { id, nome, cor: PALETA_CATS[prev.length % PALETA_CATS.length] }];
-      salvarCats(novos);
-      return novos;
-    });
+    const cor = PALETA_CATS[cats.length % PALETA_CATS.length];
+    try {
+      await fetch('/api/categorias', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, nome, cor })
+      });
+      setCats((prev) => [...prev, { id, nome, cor }]);
+    } catch {
+      setToast('Erro ao criar categoria');
+    }
     return id;
   };
 
@@ -1924,41 +1932,98 @@ export default function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  const adicionarDespesa = (docIn) => {
+  const adicionarDespesa = async (docIn) => {
     const { imagemBlob, ...doc } = docIn;
-    if (imagemBlob) {
-      doc.tem_imagem = true;
-      salvarImagem(doc.id, imagemBlob).catch(() => {});
+    if (imagemBlob) doc.tem_imagem = true;
+    try {
+      await fetch('/api/despesas', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(doc)
+      });
+      if (imagemBlob) {
+        const form = new FormData();
+        form.append('imagem', imagemBlob, 'imagem.jpg');
+        await fetch(`/api/despesas/${doc.id}/imagem`, { method: 'POST', body: form });
+      }
+      setDocs((prev) => [doc, ...prev]);
+    } catch {
+      setToast('Erro ao salvar despesa');
     }
-    setDocs((prev) => {
-      const novos = [doc, ...prev];
-      salvarDocs(novos);
-      return novos;
-    });
   };
 
-  const editarDespesa = (id, dadosIn) => {
+  const editarDespesa = async (id, dadosIn) => {
     const { imagemBlob, ...dados } = dadosIn;
-    if (imagemBlob) {
-      dados.tem_imagem = true;
-      salvarImagem(id, imagemBlob).catch(() => {});
+    if (imagemBlob) dados.tem_imagem = true;
+    try {
+      await fetch(`/api/despesas/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(dados)
+      });
+      if (imagemBlob) {
+        const form = new FormData();
+        form.append('imagem', imagemBlob, 'imagem.jpg');
+        await fetch(`/api/despesas/${id}/imagem`, { method: 'POST', body: form });
+      }
+      setDocs((prev) => prev.map((d) => d.id === id ? { ...d, ...dados } : d));
+      setToast('Despesa atualizada');
+    } catch {
+      setToast('Erro ao atualizar despesa');
     }
-    setDocs((prev) => {
-      const novos = prev.map((d) => d.id === id ? { ...d, ...dados } : d);
-      salvarDocs(novos);
-      return novos;
-    });
-    setToast('Despesa atualizada');
   };
 
-  const excluirDespesa = (id) => {
-    excluirImagem(id).catch(() => {});
-    setDocs((prev) => {
-      const novos = prev.filter((d) => d.id !== id);
-      salvarDocs(novos);
-      return novos;
-    });
-    setToast('Despesa excluída');
+  const excluirDespesa = async (id) => {
+    try {
+      await fetch(`/api/despesas/${id}`, { method: 'DELETE' });
+      setDocs((prev) => prev.filter((d) => d.id !== id));
+      setToast('Despesa excluída');
+    } catch {
+      setToast('Erro ao excluir despesa');
+    }
+  };
+
+  const executarMigracao = async () => {
+    setMigrando(true);
+    try {
+      const rawDocs = localStorage.getItem('comprovantes-docs-v1');
+      const rawCats = localStorage.getItem('comprovantes-cats-v1');
+      const despesas = rawDocs ? JSON.parse(rawDocs) : [];
+      const categorias = rawCats ? JSON.parse(rawCats) : [];
+
+      await fetch('/api/migrate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ despesas, categorias })
+      });
+
+      for (const d of despesas) {
+        if (!d.tem_imagem) continue;
+        try {
+          const blob = await obterImagem(d.id);
+          if (!blob) continue;
+          const form = new FormData();
+          form.append('imagem', blob, 'imagem.jpg');
+          await fetch(`/api/despesas/${d.id}/imagem`, { method: 'POST', body: form });
+        } catch {}
+      }
+
+      localStorage.removeItem('comprovantes-docs-v1');
+      localStorage.removeItem('comprovantes-cats-v1');
+      setTemDadosLocais(false);
+
+      const [novasDespesas, novasCats] = await Promise.all([
+        fetch('/api/despesas').then(r => r.json()).catch(() => []),
+        fetch('/api/categorias').then(r => r.json()).catch(() => [])
+      ]);
+      setDocs(Array.isArray(novasDespesas) ? novasDespesas : []);
+      setCats(Array.isArray(novasCats) ? novasCats : []);
+      setToast('Migração concluída com sucesso!');
+    } catch {
+      setToast('Erro na migração. Tente novamente.');
+    } finally {
+      setMigrando(false);
+    }
   };
 
   const ABAS = [
@@ -2420,6 +2485,33 @@ export default function App() {
           </div>
         </div>
       </header>
+
+      {temDadosLocais && (
+        <div style={{
+          background: '#FEF3C7', borderBottom: '1px solid #F59E0B',
+          padding: '10px 20px', display: 'flex', alignItems: 'center',
+          justifyContent: 'center', gap: '12px', fontSize: '13.5px'
+        }}>
+          <span>Você tem dados salvos neste navegador. Migrar para o servidor?</span>
+          <button
+            onClick={executarMigracao}
+            disabled={migrando}
+            style={{
+              background: '#D97706', color: '#fff', border: 'none',
+              borderRadius: '6px', padding: '5px 14px', fontWeight: 600,
+              cursor: migrando ? 'not-allowed' : 'pointer', opacity: migrando ? 0.7 : 1
+            }}
+          >
+            {migrando ? 'Migrando…' : 'Migrar agora'}
+          </button>
+          <button
+            onClick={() => setTemDadosLocais(false)}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#92400E', fontSize: '16px' }}
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       <nav className="tabs" aria-label="Seções">
         {ABAS.map(({ id, rotulo, Icone }) => (
