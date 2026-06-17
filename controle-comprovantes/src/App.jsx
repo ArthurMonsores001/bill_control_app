@@ -1860,6 +1860,13 @@ function AbaDespesas({ docs, onExcluir, onEditar, categorias, cores, onCriarCate
 
 /* ============================ app ============================ */
 
+// fetch que estoura erro em status HTTP != 2xx (fetch sozinho NÃO lança em 401/500)
+async function okFetch(url, opts) {
+  const res = await fetch(url, opts);
+  if (!res.ok) throw new Error(`${url} retornou ${res.status}`);
+  return res;
+}
+
 export default function App() {
   const [autenticado, setAutenticado] = useState(null);
   const [temDadosLocais, setTemDadosLocais] = useState(false);
@@ -1914,7 +1921,7 @@ export default function App() {
     const id = 'cat-' + novoId();
     const cor = PALETA_CATS[cats.length % PALETA_CATS.length];
     try {
-      await fetch('/api/categorias', {
+      await okFetch('/api/categorias', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id, nome, cor })
@@ -1936,7 +1943,7 @@ export default function App() {
     const { imagemBlob, ...doc } = docIn;
     if (imagemBlob) doc.tem_imagem = true;
     try {
-      await fetch('/api/despesas', {
+      await okFetch('/api/despesas', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(doc)
@@ -1944,7 +1951,7 @@ export default function App() {
       if (imagemBlob) {
         const form = new FormData();
         form.append('imagem', imagemBlob, 'imagem.jpg');
-        await fetch(`/api/despesas/${doc.id}/imagem`, { method: 'POST', body: form });
+        await okFetch(`/api/despesas/${doc.id}/imagem`, { method: 'POST', body: form });
       }
       setDocs((prev) => [doc, ...prev]);
     } catch {
@@ -1956,7 +1963,7 @@ export default function App() {
     const { imagemBlob, ...dados } = dadosIn;
     if (imagemBlob) dados.tem_imagem = true;
     try {
-      await fetch(`/api/despesas/${id}`, {
+      await okFetch(`/api/despesas/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(dados)
@@ -1964,7 +1971,7 @@ export default function App() {
       if (imagemBlob) {
         const form = new FormData();
         form.append('imagem', imagemBlob, 'imagem.jpg');
-        await fetch(`/api/despesas/${id}/imagem`, { method: 'POST', body: form });
+        await okFetch(`/api/despesas/${id}/imagem`, { method: 'POST', body: form });
       }
       setDocs((prev) => prev.map((d) => d.id === id ? { ...d, ...dados } : d));
       setToast('Despesa atualizada');
@@ -1975,7 +1982,7 @@ export default function App() {
 
   const excluirDespesa = async (id) => {
     try {
-      await fetch(`/api/despesas/${id}`, { method: 'DELETE' });
+      await okFetch(`/api/despesas/${id}`, { method: 'DELETE' });
       setDocs((prev) => prev.filter((d) => d.id !== id));
       setToast('Despesa excluída');
     } catch {
@@ -1991,7 +1998,7 @@ export default function App() {
       const despesas = rawDocs ? JSON.parse(rawDocs) : [];
       const categorias = rawCats ? JSON.parse(rawCats) : [];
 
-      await fetch('/api/migrate', {
+      await okFetch('/api/migrate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ despesas, categorias })
