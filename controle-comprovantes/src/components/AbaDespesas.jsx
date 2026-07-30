@@ -1,0 +1,256 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  Download, Image as ImageIcon, ListFilter, PencilLine, Search, Trash2, X
+} from 'lucide-react';
+import { COR, FORMAS, CATEGORIAS, TIPOS_DOC, PERFIS, COR_PERFIL, TIMEOUT_CONFIRMACAO_MS } from '../constants.js';
+import { brl, dataBr, monthKey, monthLabel, normalizarTexto } from '../utils/formatters.js';
+import { exportarCsv } from '../services/analise.js';
+import Barcode from './Barcode.jsx';
+import Badge from './Badge.jsx';
+import FormRevisao from './FormRevisao.jsx';
+
+function VisorComprovante({ docId, titulo, onFechar }) {
+  const url = `/api/despesas/${docId}/imagem`;
+  const [erro, setErro] = useState('');
+
+  useEffect(() => {
+    setErro('');
+  }, [docId]);
+
+  useEffect(() => {
+    const fechar = (e) => { if (e.key === 'Escape') onFechar(); };
+    window.addEventListener('keydown', fechar);
+    return () => window.removeEventListener('keydown', fechar);
+  }, [onFechar]);
+
+  return (
+    <div className="visor-fundo" onClick={onFechar} role="dialog" aria-label="Comprovante">
+      <div className="visor-caixa" onClick={(e) => e.stopPropagation()}>
+        <div className="visor-topo">
+          <span>{titulo || 'Comprovante'}</span>
+          <button type="button" className="btn-icone" onClick={onFechar} aria-label="Fechar">
+            <X size={16} />
+          </button>
+        </div>
+        {erro ? (
+          <p className="visor-aviso">{erro}</p>
+        ) : (
+          <img className="visor-img" src={url} alt="Comprovante da despesa" onError={() => setErro('Imagem não disponível')} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cores, onCriarCategoria }) {
+  const cats = categorias || CATEGORIAS;
+  const [busca, setBusca] = useState('');
+  const [fForma, setFForma] = useState('todas');
+  const [fCategoria, setFCategoria] = useState('todas');
+  const [fMes, setFMes] = useState('todos');
+  const [fPerfil, setFPerfil] = useState('todos');
+  const [confirmando, setConfirmando] = useState(null);
+  const [editando, setEditando] = useState(null);
+  const [vendo, setVendo] = useState(null);
+
+  useEffect(() => {
+    if (!confirmando) return;
+    const t = setTimeout(() => setConfirmando(null), TIMEOUT_CONFIRMACAO_MS);
+    return () => clearTimeout(t);
+  }, [confirmando]);
+
+  const mesesDisponiveis = useMemo(() => {
+    const set = new Set(docs.map((d) => monthKey(d.data)).filter((k) => k && k.length === 7));
+    return Array.from(set).sort().reverse();
+  }, [docs]);
+
+  const filtrados = useMemo(() => {
+    const q = normalizarTexto(busca);
+    return docs
+      .filter((d) => !q || normalizarTexto(`${d.descricao} ${d.beneficiario} ${d.observacao}`).includes(q))
+      .filter((d) => fForma === 'todas' || d.forma_pagamento === fForma)
+      .filter((d) => fCategoria === 'todas' || d.categoria === fCategoria)
+      .filter((d) => fMes === 'todos' || monthKey(d.data) === fMes)
+      .filter((d) => fPerfil === 'todos' || d.perfil === fPerfil)
+      .slice()
+      .sort((a, b) => (b.data || '').localeCompare(a.data || ''));
+  }, [docs, busca, fForma, fCategoria, fMes, fPerfil]);
+
+  const totalFiltrado = filtrados.reduce((s, d) => s + (d.valor || 0), 0);
+
+  return (
+    <div className="aba">
+      <div className="card filtros">
+        <div className="busca-wrap">
+          <Search size={15} className="busca-icone" />
+          <input
+            type="search"
+            className="busca-input"
+            placeholder="Buscar por título ou descrição…"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+          />
+          {busca && (
+            <button type="button" className="btn-icone busca-limpar" onClick={() => setBusca('')}>
+              <X size={13} />
+            </button>
+          )}
+        </div>
+        <div className="filtros-linha">
+          <div className="grupo-filtro">
+            <span className="filtro-rotulo">Pagamento</span>
+            <select value={fForma} onChange={(e) => setFForma(e.target.value)}>
+              <option value="todas">Todas</option>
+              {['pix', 'cartao', 'boleto', 'debito', 'dinheiro'].map((k) => (
+                <option key={k} value={k}>{FORMAS[k]}</option>
+              ))}
+            </select>
+          </div>
+          <div className="grupo-filtro">
+            <span className="filtro-rotulo">Categoria</span>
+            <select value={fCategoria} onChange={(e) => setFCategoria(e.target.value)}>
+              <option value="todas">Todas</option>
+              {Object.keys(cats).map((k) => (
+                <option key={k} value={k}>{cats[k]}</option>
+              ))}
+            </select>
+          </div>
+          <div className="grupo-filtro">
+            <span className="filtro-rotulo">Mês</span>
+            <select value={fMes} onChange={(e) => setFMes(e.target.value)}>
+              <option value="todos">Todos</option>
+              {mesesDisponiveis.map((k) => (
+                <option key={k} value={k}>{monthLabel(k)}</option>
+              ))}
+            </select>
+          </div>
+          <div className="grupo-filtro">
+            <span className="filtro-rotulo">Perfil</span>
+            <select value={fPerfil} onChange={(e) => setFPerfil(e.target.value)}>
+              <option value="todos">Todos</option>
+              {Object.keys(PERFIS).map((k) => (
+                <option key={k} value={k}>{PERFIS[k]}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div className="resumo-filtro">
+        <span>{filtrados.length} {filtrados.length === 1 ? 'lançamento' : 'lançamentos'}</span>
+        <span className="resumo-total mono">{brl(totalFiltrado)}</span>
+        <button
+          type="button"
+          className="btn btn-ghost btn-exportar"
+          onClick={() => exportarCsv(filtrados, cats)}
+          disabled={!filtrados.length}
+        >
+          <Download size={14} /> Exportar CSV
+        </button>
+      </div>
+
+      {filtrados.length === 0 ? (
+        <div className="card vazio">
+          <ListFilter size={24} strokeWidth={1.6} />
+          <p className="vazio-titulo">Nada por aqui</p>
+          <p className="vazio-sub">
+            {docs.length === 0
+              ? 'Envie um comprovante na aba Adicionar para começar.'
+              : 'Nenhum lançamento corresponde aos filtros escolhidos.'}
+          </p>
+        </div>
+      ) : (
+        <ul className="lista-despesas">
+          {filtrados.map((d) => (
+            <li key={d.id} className={'card despesa-card' + (editando === d.id ? ' despesa-card-aberta' : '')}>
+              <div className="despesa">
+                <Barcode seed={d.id} altura={26} qtd={14} />
+                <div className="despesa-info">
+                  <span className="despesa-titulo">{d.descricao || d.beneficiario || TIPOS_DOC[d.tipo_documento] || 'Despesa'}</span>
+                  <span className="despesa-sub">
+                    {[d.beneficiario && d.descricao ? d.beneficiario : null, TIPOS_DOC[d.tipo_documento], d.observacao, d.arquivo_nome]
+                      .filter(Boolean).join(' · ')}
+                  </span>
+                </div>
+                <div className="despesa-tags">
+                  <Badge cor={COR[d.forma_pagamento] || COR.desconhecido}>{FORMAS[d.forma_pagamento] || '—'}</Badge>
+                  <Badge cor={(cores && cores[d.categoria]) || COR[d.categoria] || COR.pontual}>{cats[d.categoria] || '—'}</Badge>
+                  {d.perfil && <Badge cor={COR_PERFIL[d.perfil] || '#667085'}>{PERFIS[d.perfil]}</Badge>}
+                </div>
+                <select
+                  className="perfil-select"
+                  value={d.perfil || ''}
+                  style={d.perfil ? { borderColor: COR_PERFIL[d.perfil], color: COR_PERFIL[d.perfil] } : {}}
+                  onChange={(e) => onEditar(d.id, { perfil: e.target.value || null })}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <option value="">Sem perfil</option>
+                  {Object.entries(PERFIS).map(([k, v]) => (
+                    <option key={k} value={k}>{v}</option>
+                  ))}
+                </select>
+                <span className="despesa-data mono">{dataBr(d.data)}</span>
+                <span className="despesa-valor mono">{brl(d.valor)}</span>
+                {d.tem_imagem ? (
+                  <button
+                    type="button"
+                    className="btn-icone"
+                    aria-label={'Ver comprovante de ' + (d.descricao || 'despesa')}
+                    onClick={() => setVendo(d)}
+                  >
+                    <ImageIcon size={15} />
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className={'btn-icone' + (editando === d.id ? ' btn-icone-ativo' : '')}
+                  aria-label={'Editar ' + (d.descricao || 'despesa')}
+                  onClick={() => { setEditando(editando === d.id ? null : d.id); setConfirmando(null); }}
+                >
+                  <PencilLine size={15} />
+                </button>
+                {confirmando === d.id ? (
+                  <button
+                    type="button"
+                    className="btn btn-mini btn-perigo"
+                    onClick={() => { onExcluir(d.id); setConfirmando(null); }}
+                  >
+                    Confirmar
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn-icone"
+                    aria-label={'Excluir ' + (d.descricao || 'despesa')}
+                    onClick={() => { setConfirmando(d.id); setEditando(null); }}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                )}
+              </div>
+              {editando === d.id && (
+                <div className="despesa-edicao">
+                  <FormRevisao
+                    inicial={d}
+                    origem=""
+                    categorias={cats}
+                    onCriarCategoria={onCriarCategoria}
+                    onSalvar={(dados) => { onEditar(d.id, dados); setEditando(null); }}
+                    onDescartar={() => setEditando(null)}
+                  />
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {vendo ? (
+        <VisorComprovante
+          docId={vendo.id}
+          titulo={vendo.descricao || vendo.beneficiario || 'Comprovante'}
+          onFechar={() => setVendo(null)}
+        />
+      ) : null}
+    </div>
+  );
+}

@@ -2,9 +2,10 @@ import 'dotenv/config';
 import express from 'express';
 import session from 'express-session';
 import crypto from 'crypto';
+import rateLimit from 'express-rate-limit';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
-import db from './db.js';
+import db, { backup } from './db.js';
 import multer from 'multer';
 import { existsSync, unlinkSync, renameSync } from 'fs';
 
@@ -28,6 +29,42 @@ app.use(session({
   }
 }));
 
+// ==================== rate limiting ====================
+
+const limiterGeral = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 200,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Muitas requisições. Tente novamente mais tarde.' }
+});
+
+const limiterLogin = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Muitas tentativas de login. Tente novamente mais tarde.' }
+});
+
+const limiterGroq = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Muitas análises em pouco tempo. Aguarde alguns minutos.' }
+});
+
+const limiterAuthCheck = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 2000,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Muitas requisições. Tente novamente mais tarde.' }
+});
+
+app.use('/api', limiterGeral);
+
 function requireAuth(req, res, next) {
   if (req.session?.authenticated) return next();
   res.status(401).json({ error: 'Não autorizado' });
@@ -35,7 +72,7 @@ function requireAuth(req, res, next) {
 
 const hashStr = (s) => crypto.createHash('sha256').update(s).digest();
 
-app.post('/api/login', express.json(), (req, res) => {
+app.post('/api/login', limiterLogin, express.json(), (req, res) => {
   const provided = String(req.body?.password ?? '');
   const expected = String(process.env.LOGIN_PASSWORD ?? '');
   const match = crypto.timingSafeEqual(hashStr(provided), hashStr(expected));
@@ -71,7 +108,7 @@ app.post('/api/groq/chat', requireAuth, express.json({ limit: '50mb' }), async (
   }
 });
 
-app.post('/api/groq/audio', requireAuth, express.raw({ type: '*/*', limit: '50mb' }), async (req, res) => {
+app.post('/api/groq/audio', limiterGroq, requireAuth, express.raw({ type: '*/*', limit: '50mb' }), async (req, res) => {
   try {
     const upstream = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
       method: 'POST',
@@ -90,9 +127,25 @@ app.post('/api/groq/audio', requireAuth, express.raw({ type: '*/*', limit: '50mb
 
 // ==================== despesas ====================
 
-app.get('/api/despesas', requireAuth, (_req, res) => {
-  const rows = db.prepare('SELECT * FROM despesas ORDER BY data DESC, criado_em DESC').all();
-  res.json(rows.map(r => ({ ...r, tem_imagem: r.tem_imagem === 1 })));
+app.get('/api/despesas', requireAuth, (req, res) => {
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const limit = Math.max(1, Math.min(10000, parseInt(req.query.limit, 10) || 50));
+  const offset = (page - 1) * limit;
+
+  const countRow = db.prepare('SELECT COUNT(*) AS total FROM despesas').get();
+  const total = countRow ? countRow.total : 0;
+
+  const rows = db.prepare(
+    'SELECT * FROM despesas ORDER BY data DESC, criado_em DESC LIMIT ? OFFSET ?'
+  ).all(limit, offset);
+
+  res.json({
+    data: rows.map(r => ({ ...r, tem_imagem: r.tem_imagem === 1 })),
+    total,
+    page,
+    limit,
+    totalPages: Math.ceil(total / limit)
+  });
 });
 
 app.post('/api/despesas', requireAuth, express.json({ limit: '1mb' }), (req, res) => {
@@ -106,7 +159,7 @@ app.post('/api/despesas', requireAuth, express.json({ limit: '1mb' }), (req, res
     id: d.id, data: d.data || null, descricao: d.descricao || null,
     beneficiario: d.beneficiario || null, tipo_documento: d.tipo_documento || null,
     forma_pagamento: d.forma_pagamento || null, categoria: d.categoria || null,
-    valor: typeof d.valor === 'number' ? d.valor : null,
+    valor: d.valor != null ? Number(d.valor) : null,
     observacao: d.observacao || null, confianca: d.confianca || 'media',
     perfil: d.perfil || null, tem_imagem: d.tem_imagem ? 1 : 0,
     tipo_arquivo: d.tipo_arquivo || null
@@ -128,7 +181,7 @@ app.put('/api/despesas/:id', requireAuth, express.json({ limit: '1mb' }), (req, 
     data: d.data || null, descricao: d.descricao || null,
     beneficiario: d.beneficiario || null, tipo_documento: d.tipo_documento || null,
     forma_pagamento: d.forma_pagamento || null, categoria: d.categoria || null,
-    valor: typeof d.valor === 'number' ? d.valor : null,
+    valor: d.valor != null ? Number(d.valor) : null,
     observacao: d.observacao || null, confianca: d.confianca || 'media',
     perfil: d.perfil || null, tem_imagem: d.tem_imagem ? 1 : 0,
     tipo_arquivo: d.tipo_arquivo || null
@@ -195,7 +248,7 @@ app.post('/api/migrate', requireAuth, express.json({ limit: '50mb' }), (req, res
         id: d.id, data: d.data || null, descricao: d.descricao || null,
         beneficiario: d.beneficiario || null, tipo_documento: d.tipo_documento || null,
         forma_pagamento: d.forma_pagamento || null, categoria: d.categoria || null,
-        valor: typeof d.valor === 'number' ? d.valor : null,
+        valor: d.valor != null ? Number(d.valor) : null,
         observacao: d.observacao || null, confianca: d.confianca || 'media',
         perfil: d.perfil || null, tem_imagem: d.tem_imagem ? 1 : 0,
         tipo_arquivo: d.tipo_arquivo || null
@@ -211,5 +264,12 @@ const DIST = join(__dirname, '../controle-comprovantes/dist');
 app.use(express.static(DIST));
 app.get('*', (_req, res) => res.sendFile(join(DIST, 'index.html')));
 
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`[bill-control] running on :${PORT}`));
+if (process.env.NODE_ENV !== 'test') {
+  const PORT = process.env.PORT || 3000;
+  app.listen(PORT, () => {
+    console.log(`[bill-control] running on :${PORT}`);
+    backup();
+  });
+}
+
+export { app };

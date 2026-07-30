@@ -1,6 +1,30 @@
 # VPS Deployment (Hostinger Ubuntu)
 
-## Prerequisites
+## Opção 1: Docker (recomendado)
+
+```bash
+cd /opt
+git clone https://github.com/ArthurMonsores13/bill_control_app.git bill_control
+cd bill_control
+
+# Configurar variáveis
+cp .env.docker .env
+nano .env  # preencher GROQ_API_KEY, SESSION_SECRET, LOGIN_PASSWORD, DB_PASSWORD
+
+# Gerar certificados SSL (dev) ou usar Let's Encrypt
+bash nginx/gen-ssl.sh
+
+# Iniciar
+docker compose up -d --build
+```
+
+Atualizar: `git pull && docker compose up -d --build`
+
+---
+
+## Opção 2: Manual (PM2 + Node)
+
+### Prerequisites
 
 - Ubuntu 22.04 VPS na Hostinger
 - Acesso SSH como root (ou usuário sudo)
@@ -8,7 +32,7 @@
 - Nginx instalado: `apt install -y nginx`
 - PM2 instalado: `npm install -g pm2`
 
-## 1. Clonar e instalar
+### 1. Clonar e instalar
 
 ```bash
 cd /opt
@@ -22,7 +46,7 @@ cd server && npm install && cd ..
 cd controle-comprovantes && npm install && npm run build && cd ..
 ```
 
-## 2. Criar segredos de produção
+### 2. Criar segredos de produção
 
 ```bash
 cd /opt/bill_control/server
@@ -37,7 +61,7 @@ nano .env
 # Preencher: GROQ_API_KEY, SESSION_SECRET, LOGIN_PASSWORD, NODE_ENV=production
 ```
 
-## 3. Gerar certificado SSL self-signed
+### 3. Gerar certificado SSL self-signed
 
 ```bash
 openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
@@ -48,7 +72,7 @@ openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
 chmod 600 /etc/ssl/private/app.key
 ```
 
-## 4. Configurar Nginx
+### 4. Configurar Nginx
 
 ```bash
 cp /opt/bill_control/nginx/bill-control.conf /etc/nginx/sites-available/bill-control
@@ -61,7 +85,7 @@ nginx -t
 systemctl restart nginx
 ```
 
-## 5. Iniciar app com PM2
+### 5. Iniciar app com PM2
 
 ```bash
 cd /opt/bill_control/server
@@ -71,7 +95,7 @@ pm2 startup
 pm2 save
 ```
 
-## 6. Firewall
+### 6. Firewall
 
 ```bash
 ufw allow 22/tcp
@@ -81,13 +105,13 @@ ufw --force enable
 ufw status
 ```
 
-## 7. Verificar
+### 7. Verificar
 
 Abra `https://SEU_IP_VPS` no browser.
 O browser mostrará aviso SSL (certificado self-signed) — clique em Avançado → Prosseguir.
 A tela de login aparece. Digite sua senha. O app carrega.
 
-## Atualizando o app
+### Atualizando o app
 
 ```bash
 cd /opt/bill_control

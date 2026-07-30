@@ -1,0 +1,8 @@
+PROJECT_TYPE=node-monorepo(2 subprojects: controle-comprovantes[frontend/vite/react], server[backend/express])
+TEST_CMD=none
+LINT_CMD=none
+FORMAT_CMD=none
+BUILD_CMD=cd controle-comprovantes && npm run build
+BRANCH=main
+SERENA_ACTIVE=false
+SCAN_TIMESTAMP=2026-07-29T00:00:00
