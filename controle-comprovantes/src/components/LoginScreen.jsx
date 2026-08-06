@@ -1,4 +1,8 @@
 import React, { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
 export default function LoginScreen({ onLogin }) {
   const [senha, setSenha] = useState('');
@@ -28,50 +32,35 @@ export default function LoginScreen({ onLogin }) {
   }
 
   return (
-    <div style={{
-      minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
-      background: '#F9FAFB', fontFamily: 'system-ui, sans-serif'
-    }}>
-      <div style={{
-        background: '#fff', border: '1px solid #E5E7EB', borderRadius: '12px',
-        padding: '40px', width: '100%', maxWidth: '360px', boxShadow: '0 1px 4px #0001'
-      }}>
-        <h2 style={{ margin: '0 0 8px', fontSize: '18px', fontWeight: 700, color: '#16181D' }}>
-          Controle de Comprovantes
-        </h2>
-        <p style={{ margin: '0 0 24px', fontSize: '13.5px', color: '#6B7280' }}>
-          Digite a senha para continuar.
-        </p>
-        <form onSubmit={handleSubmit}>
-          <input
-            type="password"
-            value={senha}
-            onChange={(e) => setSenha(e.target.value)}
-            placeholder="Senha"
-            autoFocus
-            style={{
-              width: '100%', padding: '10px 12px', border: '1px solid #D1D5DB',
-              borderRadius: '8px', fontSize: '14px', boxSizing: 'border-box',
-              outline: 'none', marginBottom: '12px'
-            }}
-          />
-          {erro && (
-            <p style={{ margin: '0 0 12px', fontSize: '13px', color: '#B42318' }}>{erro}</p>
-          )}
-          <button
-            type="submit"
-            disabled={carregando || !senha}
-            style={{
-              width: '100%', padding: '10px', background: '#16181D', color: '#fff',
-              border: 'none', borderRadius: '8px', fontSize: '14px', fontWeight: 600,
-              cursor: carregando || !senha ? 'not-allowed' : 'pointer',
-              opacity: carregando || !senha ? 0.6 : 1
-            }}
-          >
-            {carregando ? 'Entrando…' : 'Entrar'}
-          </button>
-        </form>
-      </div>
+    <div className="flex min-h-screen items-center justify-center bg-muted/40 p-4">
+      <Card className="w-full max-w-sm [--card-spacing:--spacing(6)]">
+        <CardHeader>
+          <CardTitle>Controle de Comprovantes</CardTitle>
+          <CardDescription>Digite a senha para continuar.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+            <Label htmlFor="senha" className="sr-only">Senha</Label>
+            <Input
+              id="senha"
+              type="password"
+              value={senha}
+              onChange={(e) => setSenha(e.target.value)}
+              placeholder="Senha"
+              autoFocus
+              aria-invalid={erro ? true : undefined}
+              aria-describedby={erro ? 'senha-erro' : undefined}
+              className="h-10"
+            />
+            {erro && (
+              <p id="senha-erro" role="alert" className="text-sm text-destructive">{erro}</p>
+            )}
+            <Button type="submit" size="lg" disabled={carregando || !senha}>
+              {carregando ? 'Entrando…' : 'Entrar'}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
     </div>
   );
 }

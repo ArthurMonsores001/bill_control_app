@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Controle de Despesas">
+  <style>
+    :root { color-scheme: light dark; }
+    .fg { fill: #16181D; stroke: #16181D; }
+    @media (prefers-color-scheme: dark) {
+      .fg { fill: #F8F8FF; stroke: #F8F8FF; }
+    }
+  </style>
+
+  <!-- Recorte diagonal: abre o vao por onde a seta atravessa as barras -->
+  <mask id="corte">
+    <rect width="512" height="512" fill="#fff"/>
+    <line x1="-30" y1="445" x2="440" y2="170" stroke="#000" stroke-width="62"/>
+  </mask>
+
+  <g class="fg" mask="url(#corte)">
+    <rect x="26"  y="228" width="82" height="230"/>
+    <rect x="157" y="148" width="81" height="310"/>
+    <rect x="291" y="52"  width="81" height="406"/>
+  </g>
+
+  <g class="fg">
+    <line x1="-30" y1="445" x2="440" y2="170" stroke-width="32"/>
+    <polygon points="507,131 474,229 406,111"/>
+  </g>
+</svg>

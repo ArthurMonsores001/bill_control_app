@@ -1,9 +1,13 @@
 import React from 'react';
+import { Badge as BadgeUI } from '@/components/ui/badge';
 
 export default function Badge({ cor, children }) {
   return (
-    <span className="badge" style={{ color: cor, borderColor: cor + '55', background: cor + '14' }}>
+    <BadgeUI
+      variant="outline"
+      style={{ color: cor, borderColor: cor + '55', background: cor + '14' }}
+    >
       {children}
-    </span>
+    </BadgeUI>
   );
 }

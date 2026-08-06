@@ -1,12 +1,12 @@
 import React, { useState, useMemo } from 'react';
 import { Plus, Receipt } from 'lucide-react';
 import {
-  ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
-  PieChart, Pie, Cell
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, PieChart, Pie, Cell
 } from 'recharts';
 import { COR, FORMAS, CATEGORIAS, PERFIS, COR_PERFIL } from '../constants.js';
 import { brl, compacto, todayIso, monthKey, monthLabel } from '../utils/formatters.js';
-import { StatCard, TooltipGrafico } from './StatCard.jsx';
+import { StatCard } from './StatCard.jsx';
+import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 
 export default function AbaDashboard({ docs, irParaAdicionar, categorias, cores }) {
   const cats = categorias || CATEGORIAS;
@@ -59,6 +59,17 @@ export default function AbaDashboard({ docs, irParaAdicionar, categorias, cores 
 
     return { total, totalMes, serieMensal, mediaMensal, gastoHoje, qtdHoje, seriePizza, porCategoria };
   }, [docsVisiveis, cats]);
+
+  // O ChartContainer transforma cada entrada em --color-<chave>, usada nos fills.
+  const configMensal = { total: { label: 'Gasto', color: COR.ink } };
+
+  const configFormas = useMemo(() => {
+    const cfg = {};
+    for (const p of agregados.seriePizza) {
+      cfg[p.chave] = { label: FORMAS[p.chave] || p.chave, color: COR[p.chave] || COR.desconhecido };
+    }
+    return cfg;
+  }, [agregados.seriePizza]);
 
   if (docs.length === 0) {
     return (
@@ -119,15 +130,28 @@ export default function AbaDashboard({ docs, irParaAdicionar, categorias, cores 
         <div className="card grafico">
           <h3>Últimos meses</h3>
           {agregados.serieMensal.length ? (
-            <ResponsiveContainer width="100%" height={230}>
+            <ChartContainer config={configMensal} className="aspect-auto h-[230px] w-full">
               <BarChart data={agregados.serieMensal} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid stroke="#ECEAE3" vertical={false} />
-                <XAxis dataKey="mes" tick={{ fontSize: 11, fill: '#667085' }} axisLine={false} tickLine={false} />
-                <YAxis tickFormatter={compacto} tick={{ fontSize: 11, fill: '#667085' }} axisLine={false} tickLine={false} width={42} />
-                <Tooltip content={<TooltipGrafico />} cursor={{ fill: '#16181D0A' }} />
-                <Bar dataKey="total" fill={COR.ink} radius={[3, 3, 0, 0]} maxBarSize={44} />
+                <CartesianGrid vertical={false} />
+                <XAxis dataKey="mes" axisLine={false} tickLine={false} tickMargin={8} />
+                <YAxis tickFormatter={compacto} axisLine={false} tickLine={false} width={42} />
+                <ChartTooltip
+                  cursor={{ fill: 'var(--muted)' }}
+                  content={
+                    <ChartTooltipContent
+                      hideIndicator
+                      formatter={(valor) => (
+                        <div className="flex flex-1 items-center justify-between gap-3">
+                          <span className="text-muted-foreground">Gasto</span>
+                          <span className="mono font-medium">{brl(valor)}</span>
+                        </div>
+                      )}
+                    />
+                  }
+                />
+                <Bar dataKey="total" fill="var(--color-total)" radius={[3, 3, 0, 0]} maxBarSize={44} />
               </BarChart>
-            </ResponsiveContainer>
+            </ChartContainer>
           ) : (
             <p className="grafico-vazio">As despesas precisam de data para aparecer aqui.</p>
           )}
@@ -137,25 +161,44 @@ export default function AbaDashboard({ docs, irParaAdicionar, categorias, cores 
           <h3>Por forma de pagamento</h3>
           <div className="pizza-wrap">
             <div className="pizza-area">
-              <ResponsiveContainer width="100%" height={200}>
+              <ChartContainer config={configFormas} className="aspect-auto h-[200px] w-full">
                 <PieChart>
                   <Pie
                     data={agregados.seriePizza}
                     dataKey="value"
-                    nameKey="name"
+                    nameKey="chave"
                     innerRadius={56}
                     outerRadius={82}
                     paddingAngle={2}
-                    stroke="#FFFFFF"
+                    stroke="var(--background)"
                     strokeWidth={2}
                   >
                     {agregados.seriePizza.map((p) => (
-                      <Cell key={p.chave} fill={COR[p.chave] || COR.desconhecido} />
+                      <Cell key={p.chave} fill={`var(--color-${p.chave})`} />
                     ))}
                   </Pie>
-                  <Tooltip content={<TooltipGrafico />} />
+                  <ChartTooltip
+                    content={
+                      <ChartTooltipContent
+                        hideLabel
+                        nameKey="chave"
+                        formatter={(valor, _nome, item) => (
+                          <div className="flex flex-1 items-center justify-between gap-3">
+                            <span className="flex items-center gap-1.5">
+                              <span
+                                className="size-2.5 shrink-0 rounded-[2px]"
+                                style={{ background: COR[item.payload.chave] || COR.desconhecido }}
+                              />
+                              <span className="text-muted-foreground">{item.payload.name}</span>
+                            </span>
+                            <span className="mono font-medium">{brl(valor)}</span>
+                          </div>
+                        )}
+                      />
+                    }
+                  />
                 </PieChart>
-              </ResponsiveContainer>
+              </ChartContainer>
               <div className="pizza-centro">
                 <span className="pizza-total mono">{brl(agregados.total)}</span>
                 <span className="pizza-rotulo">total</span>

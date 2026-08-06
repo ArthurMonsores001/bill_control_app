@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   LayoutDashboard, Receipt, Plus, MessageCircle, Check, Loader2, LogOut
 } from 'lucide-react';
@@ -7,7 +7,7 @@ import {
 } from './constants.js';
 import { novoId } from './utils/formatters.js';
 import { obterImagem } from './utils/imagens.js';
-import { okFetch } from './services/api.js';
+import { okFetch, buscarDados } from './services/api.js';
 import { useAutoClear } from './hooks/useAutoClear.js';
 import LoginScreen from './components/LoginScreen.jsx';
 import Barcode from './components/Barcode.jsx';
@@ -27,31 +27,45 @@ export default function App() {
   const [carregando, setCarregando] = useState(true);
   const [toast, setToast] = useAutoClear(TIMEOUT_TOAST_MS);
 
+  // Usado no boot (sessao ja valida) e logo apos o login. Sem o segundo caso a
+  // tela abre com a lista vazia ate o proximo reload com sessao viva.
+  const carregarDados = useCallback(async () => {
+    const { docs, cats } = await buscarDados();
+    setDocs(docs);
+    setCats(cats);
+
+    const dadosLocais = localStorage.getItem(STORAGE_KEY);
+    if (dadosLocais) {
+      try {
+        const parsed = JSON.parse(dadosLocais);
+        if (Array.isArray(parsed) && parsed.length > 0) setTemDadosLocais(true);
+      } catch {}
+    }
+  }, []);
+
   useEffect(() => {
     fetch('/api/auth-check')
       .then(async (r) => {
         if (r.ok) {
           setAutenticado(true);
-          const [despesas, categorias] = await Promise.all([
-            fetch('/api/despesas').then(r => r.json()).catch(() => []),
-            fetch('/api/categorias').then(r => r.json()).catch(() => [])
-          ]);
-          setDocs(Array.isArray(despesas) ? despesas : []);
-          setCats(Array.isArray(categorias) ? categorias : []);
-          const dadosLocais = localStorage.getItem(STORAGE_KEY);
-          if (dadosLocais) {
-            try {
-              const parsed = JSON.parse(dadosLocais);
-              if (Array.isArray(parsed) && parsed.length > 0) setTemDadosLocais(true);
-            } catch {}
-          }
+          await carregarDados();
         } else {
           setAutenticado(false);
         }
       })
       .catch(() => setAutenticado(false))
       .finally(() => setCarregando(false));
-  }, []);
+  }, [carregarDados]);
+
+  const aposLogin = async () => {
+    setAutenticado(true);
+    setCarregando(true);
+    try {
+      await carregarDados();
+    } finally {
+      setCarregando(false);
+    }
+  };
 
   const categoriasMap = useMemo(() => {
     const m = { ...CATEGORIAS };
@@ -163,12 +177,9 @@ export default function App() {
       localStorage.removeItem(CATS_KEY);
       setTemDadosLocais(false);
 
-      const [novasDespesas, novasCats] = await Promise.all([
-        fetch('/api/despesas').then(r => r.json()).catch(() => []),
-        fetch('/api/categorias').then(r => r.json()).catch(() => [])
-      ]);
-      setDocs(Array.isArray(novasDespesas) ? novasDespesas : []);
-      setCats(Array.isArray(novasCats) ? novasCats : []);
+      const { docs: novasDespesas, cats: novasCats } = await buscarDados();
+      setDocs(novasDespesas);
+      setCats(novasCats);
       setToast('Migração concluída com sucesso!');
     } catch {
       setToast('Erro na migração. Tente novamente.');
@@ -191,7 +202,7 @@ export default function App() {
   ];
 
   if (autenticado === null) return null;
-  if (autenticado === false) return <LoginScreen onLogin={() => setAutenticado(true)} />;
+  if (autenticado === false) return <LoginScreen onLogin={aposLogin} />;
 
   return (
     <div className="app">

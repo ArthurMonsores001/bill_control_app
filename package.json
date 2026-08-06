@@ -1,0 +1,10 @@
+{
+  "name": "bill-control",
+  "private": true,
+  "scripts": {
+    "dev": "docker compose up -d db app && npm --prefix controle-comprovantes run dev -- --open",
+    "start": "docker compose up -d --build && start http://localhost",
+    "down": "docker compose down",
+    "logs": "docker compose logs -f app"
+  }
+}

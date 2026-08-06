@@ -1,22 +1,14 @@
 import React from 'react';
-import { brl } from '../utils/formatters.js';
+import { Card, CardContent } from '@/components/ui/card';
 
 export function StatCard({ rotulo, valor, detalhe }) {
   return (
-    <div className="card stat">
-      <span className="stat-rotulo">{rotulo}</span>
-      <span className="stat-valor mono">{valor}</span>
-      {detalhe ? <span className="stat-detalhe">{detalhe}</span> : null}
-    </div>
-  );
-}
-
-export function TooltipGrafico({ active, payload, label }) {
-  if (!active || !payload || !payload.length) return null;
-  return (
-    <div className="tooltip-graf">
-      <div className="tooltip-rotulo">{label || payload[0].name}</div>
-      <div className="tooltip-valor mono">{brl(payload[0].value)}</div>
-    </div>
+    <Card size="sm">
+      <CardContent className="flex flex-col gap-0.5">
+        <span className="text-xs text-muted-foreground">{rotulo}</span>
+        <span className="mono text-lg font-semibold tracking-tight">{valor}</span>
+        {detalhe ? <span className="text-xs text-muted-foreground">{detalhe}</span> : null}
+      </CardContent>
+    </Card>
   );
 }

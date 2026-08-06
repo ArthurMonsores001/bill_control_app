@@ -91,7 +91,7 @@ app.get('/api/auth-check', requireAuth, (_req, res) => {
 
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
-app.post('/api/groq/chat', requireAuth, express.json({ limit: '50mb' }), async (req, res) => {
+app.post('/api/groq/chat', limiterGroq, requireAuth, express.json({ limit: '50mb' }), async (req, res) => {
   try {
     const upstream = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
@@ -127,73 +127,88 @@ app.post('/api/groq/audio', limiterGroq, requireAuth, express.raw({ type: '*/*',
 
 // ==================== despesas ====================
 
-app.get('/api/despesas', requireAuth, (req, res) => {
-  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-  const limit = Math.max(1, Math.min(10000, parseInt(req.query.limit, 10) || 50));
-  const offset = (page - 1) * limit;
+app.get('/api/despesas', requireAuth, async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.max(1, Math.min(10000, parseInt(req.query.limit, 10) || 50));
+    const offset = (page - 1) * limit;
 
-  const countRow = db.prepare('SELECT COUNT(*) AS total FROM despesas').get();
-  const total = countRow ? countRow.total : 0;
+    const countRow = await db.prepare('SELECT COUNT(*) AS total FROM despesas').get();
+    const total = countRow ? Number(countRow.total) : 0;
 
-  const rows = db.prepare(
-    'SELECT * FROM despesas ORDER BY data DESC, criado_em DESC LIMIT ? OFFSET ?'
-  ).all(limit, offset);
+    const rows = await db.prepare(
+      'SELECT * FROM despesas ORDER BY data DESC, criado_em DESC LIMIT ? OFFSET ?'
+    ).all(limit, offset);
 
-  res.json({
-    data: rows.map(r => ({ ...r, tem_imagem: r.tem_imagem === 1 })),
-    total,
-    page,
-    limit,
-    totalPages: Math.ceil(total / limit)
-  });
+    const data = (rows || []).map(r => ({ ...r, tem_imagem: r.tem_imagem === 1 || r.tem_imagem === true }));
+    res.json({ data, total, page, limit, totalPages: Math.ceil(total / limit) || 1 });
+  } catch (e) {
+    console.error('GET /api/despesas error:', e);
+    res.status(500).json({ error: 'Erro ao listar despesas' });
+  }
 });
 
-app.post('/api/despesas', requireAuth, express.json({ limit: '1mb' }), (req, res) => {
-  const d = req.body;
-  db.prepare(`
-    INSERT INTO despesas (id, data, descricao, beneficiario, tipo_documento,
-      forma_pagamento, categoria, valor, observacao, confianca, perfil, tem_imagem, tipo_arquivo)
-    VALUES (@id, @data, @descricao, @beneficiario, @tipo_documento,
-      @forma_pagamento, @categoria, @valor, @observacao, @confianca, @perfil, @tem_imagem, @tipo_arquivo)
-  `).run({
-    id: d.id, data: d.data || null, descricao: d.descricao || null,
-    beneficiario: d.beneficiario || null, tipo_documento: d.tipo_documento || null,
-    forma_pagamento: d.forma_pagamento || null, categoria: d.categoria || null,
-    valor: d.valor != null ? Number(d.valor) : null,
-    observacao: d.observacao || null, confianca: d.confianca || 'media',
-    perfil: d.perfil || null, tem_imagem: d.tem_imagem ? 1 : 0,
-    tipo_arquivo: d.tipo_arquivo || null
-  });
-  res.json({ ok: true });
+app.post('/api/despesas', requireAuth, express.json({ limit: '1mb' }), async (req, res) => {
+  try {
+    const d = req.body;
+    await db.prepare(`
+      INSERT INTO despesas (id, data, descricao, beneficiario, tipo_documento,
+        forma_pagamento, categoria, valor, observacao, confianca, perfil, tem_imagem, tipo_arquivo)
+      VALUES (@id, @data, @descricao, @beneficiario, @tipo_documento,
+        @forma_pagamento, @categoria, @valor, @observacao, @confianca, @perfil, @tem_imagem, @tipo_arquivo)
+    `).run({
+      id: d.id, data: d.data || null, descricao: d.descricao || null,
+      beneficiario: d.beneficiario || null, tipo_documento: d.tipo_documento || null,
+      forma_pagamento: d.forma_pagamento || null, categoria: d.categoria || null,
+      valor: d.valor != null ? Number(d.valor) : null,
+      observacao: d.observacao || null, confianca: d.confianca || 'media',
+      perfil: d.perfil || null, tem_imagem: d.tem_imagem ? 1 : 0,
+      tipo_arquivo: d.tipo_arquivo || null
+    });
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('POST /api/despesas error:', e);
+    res.status(500).json({ error: 'Erro ao criar despesa' });
+  }
 });
 
-app.put('/api/despesas/:id', requireAuth, express.json({ limit: '1mb' }), (req, res) => {
-  const d = req.body;
-  db.prepare(`
-    UPDATE despesas SET
-      data=@data, descricao=@descricao, beneficiario=@beneficiario,
-      tipo_documento=@tipo_documento, forma_pagamento=@forma_pagamento,
-      categoria=@categoria, valor=@valor, observacao=@observacao,
-      confianca=@confianca, perfil=@perfil, tem_imagem=@tem_imagem, tipo_arquivo=@tipo_arquivo
-    WHERE id=@id
-  `).run({
-    id: req.params.id,
-    data: d.data || null, descricao: d.descricao || null,
-    beneficiario: d.beneficiario || null, tipo_documento: d.tipo_documento || null,
-    forma_pagamento: d.forma_pagamento || null, categoria: d.categoria || null,
-    valor: d.valor != null ? Number(d.valor) : null,
-    observacao: d.observacao || null, confianca: d.confianca || 'media',
-    perfil: d.perfil || null, tem_imagem: d.tem_imagem ? 1 : 0,
-    tipo_arquivo: d.tipo_arquivo || null
-  });
-  res.json({ ok: true });
+app.put('/api/despesas/:id', requireAuth, express.json({ limit: '1mb' }), async (req, res) => {
+  try {
+    const d = req.body;
+    await db.prepare(`
+      UPDATE despesas SET
+        data=@data, descricao=@descricao, beneficiario=@beneficiario,
+        tipo_documento=@tipo_documento, forma_pagamento=@forma_pagamento,
+        categoria=@categoria, valor=@valor, observacao=@observacao,
+        confianca=@confianca, perfil=@perfil, tem_imagem=@tem_imagem, tipo_arquivo=@tipo_arquivo
+      WHERE id=@id
+    `).run({
+      id: req.params.id,
+      data: d.data || null, descricao: d.descricao || null,
+      beneficiario: d.beneficiario || null, tipo_documento: d.tipo_documento || null,
+      forma_pagamento: d.forma_pagamento || null, categoria: d.categoria || null,
+      valor: d.valor != null ? Number(d.valor) : null,
+      observacao: d.observacao || null, confianca: d.confianca || 'media',
+      perfil: d.perfil || null, tem_imagem: d.tem_imagem ? 1 : 0,
+      tipo_arquivo: d.tipo_arquivo || null
+    });
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('PUT /api/despesas error:', e);
+    res.status(500).json({ error: 'Erro ao atualizar despesa' });
+  }
 });
 
-app.delete('/api/despesas/:id', requireAuth, (req, res) => {
-  const { id } = req.params;
-  db.prepare('DELETE FROM despesas WHERE id=?').run(id);
-  try { unlinkSync(join(UPLOADS, id + '.jpg')); } catch {}
-  res.json({ ok: true });
+app.delete('/api/despesas/:id', requireAuth, async (req, res) => {
+  try {
+    const { id } = req.params;
+    await db.prepare('DELETE FROM despesas WHERE id=?').run(id);
+    try { unlinkSync(join(UPLOADS, id + '.jpg')); } catch {}
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('DELETE /api/despesas error:', e);
+    res.status(500).json({ error: 'Erro ao excluir despesa' });
+  }
 });
 
 // ==================== imagens ====================
@@ -204,60 +219,97 @@ app.get('/api/despesas/:id/imagem', requireAuth, (req, res) => {
   res.sendFile(imgPath);
 });
 
-app.post('/api/despesas/:id/imagem', requireAuth, upload.single('imagem'), (req, res) => {
+app.post('/api/despesas/:id/imagem', requireAuth, upload.single('imagem'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'Nenhum arquivo enviado' });
   const dest = join(UPLOADS, req.params.id + '.jpg');
   renameSync(req.file.path, dest);
-  db.prepare('UPDATE despesas SET tem_imagem=1 WHERE id=?').run(req.params.id);
+  await db.prepare('UPDATE despesas SET tem_imagem=1 WHERE id=?').run(req.params.id);
   res.json({ ok: true });
 });
 
 // ==================== categorias ====================
 
-app.get('/api/categorias', requireAuth, (_req, res) => {
-  res.json(db.prepare('SELECT * FROM categorias ORDER BY rowid ASC').all());
+app.get('/api/categorias', requireAuth, async (_req, res) => {
+  try {
+    // PostgreSQL não tem rowid — usa id como fallback
+    const rows = await db.prepare('SELECT * FROM categorias ORDER BY id ASC').all();
+    res.json(rows || []);
+  } catch (e) {
+    console.error('GET /api/categorias error:', e);
+    res.status(500).json({ error: 'Erro ao listar categorias' });
+  }
 });
 
-app.post('/api/categorias', requireAuth, express.json(), (req, res) => {
-  const { id, nome, cor } = req.body;
-  db.prepare('INSERT OR IGNORE INTO categorias (id, nome, cor) VALUES (?, ?, ?)').run(id, nome, cor);
-  res.json({ ok: true });
+app.post('/api/categorias', requireAuth, express.json(), async (req, res) => {
+  try {
+    const { id, nome, cor } = req.body;
+    // PostgreSQL: ON CONFLICT, SQLite: OR IGNORE
+    const sql = process.env.DATABASE_URL?.startsWith('postgres')
+      ? 'INSERT INTO categorias (id, nome, cor) VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING'
+      : 'INSERT OR IGNORE INTO categorias (id, nome, cor) VALUES (?, ?, ?)';
+    await db.prepare(sql).run(id, nome, cor);
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('POST /api/categorias error:', e);
+    res.status(500).json({ error: 'Erro ao criar categoria' });
+  }
 });
 
-app.delete('/api/categorias/:id', requireAuth, (req, res) => {
-  db.prepare('DELETE FROM categorias WHERE id=?').run(req.params.id);
-  res.json({ ok: true });
+app.delete('/api/categorias/:id', requireAuth, async (req, res) => {
+  try {
+    await db.prepare('DELETE FROM categorias WHERE id=?').run(req.params.id);
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('DELETE /api/categorias error:', e);
+    res.status(500).json({ error: 'Erro ao excluir categoria' });
+  }
 });
 
 // ==================== migração ====================
 
-app.post('/api/migrate', requireAuth, express.json({ limit: '50mb' }), (req, res) => {
-  const { despesas = [], categorias = [] } = req.body;
+app.post('/api/migrate', requireAuth, express.json({ limit: '50mb' }), async (req, res) => {
+  try {
+    const { despesas = [], categorias = [] } = req.body;
 
-  const insD = db.prepare(`
-    INSERT OR IGNORE INTO despesas (id, data, descricao, beneficiario, tipo_documento,
-      forma_pagamento, categoria, valor, observacao, confianca, perfil, tem_imagem, tipo_arquivo)
-    VALUES (@id, @data, @descricao, @beneficiario, @tipo_documento,
-      @forma_pagamento, @categoria, @valor, @observacao, @confianca, @perfil, @tem_imagem, @tipo_arquivo)
-  `);
-  const insC = db.prepare('INSERT OR IGNORE INTO categorias (id, nome, cor) VALUES (?, ?, ?)');
+    const pgMode = (process.env.DATABASE_URL || '').startsWith('postgres');
+    const insSql = pgMode
+      ? `INSERT INTO despesas (id, data, descricao, beneficiario, tipo_documento,
+           forma_pagamento, categoria, valor, observacao, confianca, perfil, tem_imagem, tipo_arquivo)
+         VALUES (@id, @data, @descricao, @beneficiario, @tipo_documento,
+           @forma_pagamento, @categoria, @valor, @observacao, @confianca, @perfil, @tem_imagem, @tipo_arquivo)
+         ON CONFLICT (id) DO NOTHING`
+      : `INSERT OR IGNORE INTO despesas (id, data, descricao, beneficiario, tipo_documento,
+           forma_pagamento, categoria, valor, observacao, confianca, perfil, tem_imagem, tipo_arquivo)
+         VALUES (@id, @data, @descricao, @beneficiario, @tipo_documento,
+           @forma_pagamento, @categoria, @valor, @observacao, @confianca, @perfil, @tem_imagem, @tipo_arquivo)`;
 
-  db.transaction(() => {
-    for (const d of despesas) {
-      insD.run({
-        id: d.id, data: d.data || null, descricao: d.descricao || null,
-        beneficiario: d.beneficiario || null, tipo_documento: d.tipo_documento || null,
-        forma_pagamento: d.forma_pagamento || null, categoria: d.categoria || null,
-        valor: d.valor != null ? Number(d.valor) : null,
-        observacao: d.observacao || null, confianca: d.confianca || 'media',
-        perfil: d.perfil || null, tem_imagem: d.tem_imagem ? 1 : 0,
-        tipo_arquivo: d.tipo_arquivo || null
-      });
-    }
-    for (const c of categorias) insC.run(c.id, c.nome, c.cor);
-  })();
+    const catSql = pgMode
+      ? 'INSERT INTO categorias (id, nome, cor) VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING'
+      : 'INSERT OR IGNORE INTO categorias (id, nome, cor) VALUES (?, ?, ?)';
 
-  res.json({ ok: true, despesas: despesas.length, categorias: categorias.length });
+    const insD = db.prepare(insSql);
+    const insC = db.prepare(catSql);
+
+    await db.transaction(async () => {
+      for (const d of despesas) {
+        await insD.run({
+          id: d.id, data: d.data || null, descricao: d.descricao || null,
+          beneficiario: d.beneficiario || null, tipo_documento: d.tipo_documento || null,
+          forma_pagamento: d.forma_pagamento || null, categoria: d.categoria || null,
+          valor: d.valor != null ? Number(d.valor) : null,
+          observacao: d.observacao || null, confianca: d.confianca || 'media',
+          perfil: d.perfil || null, tem_imagem: d.tem_imagem ? 1 : 0,
+          tipo_arquivo: d.tipo_arquivo || null
+        });
+      }
+      for (const c of categorias) await insC.run(c.id, c.nome, c.cor);
+    });
+
+    res.json({ ok: true, despesas: despesas.length, categorias: categorias.length });
+  } catch (e) {
+    console.error('POST /api/migrate error:', e);
+    res.status(500).json({ error: 'Erro na migração' });
+  }
 });
 
 const DIST = join(__dirname, '../controle-comprovantes/dist');

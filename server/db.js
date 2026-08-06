@@ -50,44 +50,53 @@ async function initPg() {
 }
 
 function pgPrepare(sql) {
-  // converte placeholders @nome / ? para $1, $2, ...
+  // converte placeholders @nome / ? para $1, $2, ... guardando os nomes na
+  // ordem em que aparecem no SQL, para ligar objeto por nome (nao por posicao)
+  const nomes = [];
   let idx = 0;
   const mapped = sql.replace(/\?|@(\w+)/g, (match, name) => {
     idx++;
+    if (name) nomes.push(name);
     return '$' + idx;
   });
 
+  const bind = (args) => paramsToArray(args, nomes);
+
   return {
-    run(params) {
-      return { then: (cb) => pgRun(mapped, params).then(cb) };
+    async run(...args) {
+      return pgRun(mapped, bind(args));
     },
-    async get(params) {
-      const values = paramsToArray(params);
-      const result = await pool.query(mapped + ' LIMIT 1', values);
+    async get(...args) {
+      const result = await pool.query(mapped + ' LIMIT 1', bind(args));
       return result.rows[0];
     },
-    async all(params) {
-      const values = paramsToArray(params);
-      const result = await pool.query(mapped, values);
+    async all(...args) {
+      const result = await pool.query(mapped, bind(args));
       return result.rows;
     },
     // compat: synchronous run for transaction support
     _sql: mapped,
-    _paramsBinder: (params) => paramsToArray(params)
+    _paramsBinder: bind
   };
 }
 
-function paramsToArray(params) {
-  if (!params) return [];
+// Recebe os argumentos crus de run/get/all. Duas convencoes convivem no codigo:
+// varargs posicionais (`.run(id, nome, cor)`) e um objeto/array unico
+// (`.run({ id, data, ... })`). Com objeto, liga por NOME do placeholder — a
+// ordem das chaves nao bate com a ordem no SQL (ex.: UPDATE ... WHERE id=@id).
+function paramsToArray(args, nomes = []) {
+  if (args.length > 1) return args;
+
+  const params = args[0];
+  if (params == null) return [];
   if (Array.isArray(params)) return params;
   if (typeof params === 'object') {
-    return Object.values(params);
+    return nomes.length ? nomes.map((n) => params[n]) : Object.values(params);
   }
   return [params];
 }
 
-async function pgRun(sql, params) {
-  const values = paramsToArray(params);
+async function pgRun(sql, values) {
   const result = await pool.query(sql, values);
   return {
     changes: result.rowCount || 0,
@@ -107,20 +116,26 @@ const pgWrapper = {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
-        const txDb = {
-          prepare: (sql) => ({
-            run(params) {
-              return client.query(pgPrepare(sql)._sql, paramsToArray(params));
-            },
-            _sql: pgPrepare(sql)._sql,
-            _paramsBinder: (p) => paramsToArray(p)
-          })
+        // reaproveita pgPrepare (mesma conversao de placeholder e ligacao por
+        // nome), so trocando o pool pelo client da transacao
+        const txPrepare = (sql) => {
+          const stmt = pgPrepare(sql);
+          return {
+            run: (...args) => client.query(stmt._sql, stmt._paramsBinder(args)),
+            get: async (...args) => (await client.query(stmt._sql + ' LIMIT 1', stmt._paramsBinder(args))).rows[0],
+            all: async (...args) => (await client.query(stmt._sql, stmt._paramsBinder(args))).rows,
+            _sql: stmt._sql,
+            _paramsBinder: stmt._paramsBinder
+          };
         };
         // override wrapper temporarily
         const origPrepare = pgWrapper.prepare;
-        pgWrapper.prepare = (sql) => txDb.prepare(sql);
-        await fn();
-        pgWrapper.prepare = origPrepare;
+        pgWrapper.prepare = txPrepare;
+        try {
+          await fn();
+        } finally {
+          pgWrapper.prepare = origPrepare;
+        }
         await client.query('COMMIT');
       } catch (e) {
         await client.query('ROLLBACK');
@@ -307,4 +322,6 @@ if (isPostgres) {
 }
 
 export default db;
-export { backup };
+// pgPrepare e exportado para teste: _sql e _paramsBinder nao tocam no pool,
+// entao da para cobrir a conversao de placeholder e a ligacao sem um Postgres.
+export { backup, pgPrepare };
