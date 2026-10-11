@@ -836,7 +836,7 @@ pm2 restart bill-control
 
 - [ ] **Passo 3: Verificar app no browser**
 
-Abrir `https://bill.arthurmonsores.tech`. Fazer login. Verificar:
+Abrir `https://seu-dominio.com`. Fazer login. Verificar:
 - App carrega sem erros
 - Banner de migração aparece (se houver dados no browser local)
 - Clicar "Migrar agora" → toast "Migração concluída"
