@@ -1,17 +1,20 @@
 import React, { useState, useMemo } from 'react';
-import { Plus, Receipt } from 'lucide-react';
+import { Plus, Receipt, SlidersHorizontal, CalendarDays, Tag, UserRound, RotateCcw, Wallet, Clock, FileText } from 'lucide-react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, PieChart, Pie, Cell
 } from 'recharts';
-import { COR, FORMAS, CATEGORIAS, PERFIS, COR_PERFIL } from '../constants.js';
+import { FORMAS, CATEGORIAS, PERFIS, CINZA_GRAFICO } from '../constants.js';
+import { buttonVariants } from '@/components/ui/button';
 import { brl, compacto, todayIso, monthKey, monthLabel } from '../utils/formatters.js';
 import { StatCard } from './StatCard.jsx';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 export default function AbaDashboard({ docs, irParaAdicionar, categorias, cores }) {
   const cats = categorias || CATEGORIAS;
   const [fMes, setFMes] = useState('todos');
   const [fPerfil, setFPerfil] = useState('todos');
+  const [fCategoria, setFCategoria] = useState('todos');
 
   const mesesDisponiveis = useMemo(() => {
     const set = new Set(docs.map((d) => monthKey(d.data)).filter((k) => k && k.length === 7));
@@ -21,8 +24,9 @@ export default function AbaDashboard({ docs, irParaAdicionar, categorias, cores 
   const docsVisiveis = useMemo(() => {
     let lista = fMes === 'todos' ? docs : docs.filter((d) => monthKey(d.data) === fMes);
     if (fPerfil !== 'todos') lista = lista.filter((d) => d.perfil === fPerfil);
+    if (fCategoria !== 'todos') lista = lista.filter((d) => d.categoria === fCategoria);
     return lista;
-  }, [docs, fMes, fPerfil]);
+  }, [docs, fMes, fPerfil, fCategoria]);
 
   const agregados = useMemo(() => {
     const total = docsVisiveis.reduce((s, d) => s + (d.valor || 0), 0);
@@ -61,13 +65,16 @@ export default function AbaDashboard({ docs, irParaAdicionar, categorias, cores 
   }, [docsVisiveis, cats]);
 
   // O ChartContainer transforma cada entrada em --color-<chave>, usada nos fills.
-  const configMensal = { total: { label: 'Gasto', color: COR.ink } };
+  const configMensal = { total: { label: 'Gasto', color: CINZA_GRAFICO[0] } };
 
   const configFormas = useMemo(() => {
     const cfg = {};
-    for (const p of agregados.seriePizza) {
-      cfg[p.chave] = { label: FORMAS[p.chave] || p.chave, color: COR[p.chave] || COR.desconhecido };
-    }
+    agregados.seriePizza.forEach((p, i) => {
+      cfg[p.chave] = {
+        label: FORMAS[p.chave] || p.chave,
+        color: CINZA_GRAFICO[i % CINZA_GRAFICO.length]
+      };
+    });
     return cfg;
   }, [agregados.seriePizza]);
 
@@ -78,7 +85,7 @@ export default function AbaDashboard({ docs, irParaAdicionar, categorias, cores 
           <Receipt size={26} strokeWidth={1.6} />
           <p className="vazio-titulo">Sem dados ainda</p>
           <p className="vazio-sub">Envie o primeiro boleto ou comprovante e o dashboard se monta sozinho.</p>
-          <button type="button" className="btn btn-primary" onClick={irParaAdicionar}>
+          <button type="button" className={buttonVariants()} onClick={irParaAdicionar}>
             <Plus size={15} /> Adicionar comprovante
           </button>
         </div>
@@ -93,37 +100,64 @@ export default function AbaDashboard({ docs, irParaAdicionar, categorias, cores 
 
   return (
     <div className="aba">
-      <div className="filtro-dash">
-        <span className="filtro-rotulo">Perfil</span>
-        <div className="pills">
-          {['todos', ...Object.keys(PERFIS)].map((k) => (
-            <button
-              key={k}
-              type="button"
-              className={'pill' + (fPerfil === k ? ' pill-ativa' : '')}
-              style={fPerfil === k && k !== 'todos' ? { background: COR_PERFIL[k], borderColor: COR_PERFIL[k], color: '#fff' } : {}}
-              onClick={() => setFPerfil(k)}
-            >
-              {k === 'todos' ? 'Todos' : PERFIS[k]}
-            </button>
-          ))}
+      <div className="filtros-dashboard" aria-label="Filtros do dashboard">
+        <div className="filtros-dashboard-titulo">
+          <SlidersHorizontal size={15} strokeWidth={1.8} />
+          <span>Filtros</span>
         </div>
-      </div>
-      <div className="filtro-dash">
-        <span className="filtro-rotulo">Período</span>
-        <select value={fMes} onChange={(e) => setFMes(e.target.value)}>
-          <option value="todos">Todos os meses</option>
-          {mesesDisponiveis.map((k) => (
-            <option key={k} value={k}>{monthLabel(k)}</option>
-          ))}
-        </select>
+        <div className="filtro-dashboard-chip filtro-dashboard-chip-perfil">
+          <UserRound size={14} className="filtro-dashboard-chip-icone" />
+          <div className="pills">
+            {['todos', ...Object.keys(PERFIS)].map((k) => (
+              <button
+                key={k}
+                type="button"
+                className={'pill' + (fPerfil === k ? ' pill-ativa' : '')}
+                onClick={() => setFPerfil(k)}
+              >
+                {k === 'todos' ? 'Todos' : PERFIS[k]}
+              </button>
+            ))}
+          </div>
+        </div>
+        <Select value={fMes} onValueChange={setFMes}>
+          <SelectTrigger size="sm" className="gap-2">
+            <CalendarDays size={14} />
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todos os meses</SelectItem>
+            {mesesDisponiveis.map((k) => <SelectItem key={k} value={k}>{monthLabel(k)}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={fCategoria} onValueChange={setFCategoria}>
+          <SelectTrigger size="sm" className="gap-2">
+            <Tag size={14} />
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todas as categorias</SelectItem>
+            {Object.keys(cats).map((k) => <SelectItem key={k} value={k}>{cats[k]}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        {(fPerfil !== 'todos' || fMes !== 'todos' || fCategoria !== 'todos') && (
+          <button
+            type="button"
+            className="filtros-dashboard-limpar"
+            onClick={() => { setFPerfil('todos'); setFMes('todos'); setFCategoria('todos'); }}
+            aria-label="Limpar filtros"
+            title="Limpar filtros"
+          >
+            <RotateCcw size={14} />
+          </button>
+        )}
       </div>
 
       <div className="grade-stats">
-        <StatCard rotulo={'Gasto em ' + tituloMes} valor={brl(gastoMes)} />
-        <StatCard rotulo="Gasto hoje" valor={brl(agregados.gastoHoje)} detalhe={agregados.qtdHoje === 1 ? '1 registro hoje' : agregados.qtdHoje + ' registros hoje'} />
-        <StatCard rotulo="Total registrado" valor={brl(agregados.total)} />
-        <StatCard rotulo="Documentos" valor={String(docsVisiveis.length)} detalhe="comprovantes e contas" />
+        <StatCard Icone={Wallet} rotulo={'Gasto em ' + tituloMes} valor={brl(gastoMes)} />
+        <StatCard Icone={Clock} rotulo="Gasto hoje" valor={brl(agregados.gastoHoje)} detalhe={agregados.qtdHoje === 1 ? '1 registro hoje' : agregados.qtdHoje + ' registros hoje'} />
+        <StatCard Icone={Receipt} rotulo="Total registrado" valor={brl(agregados.total)} />
+        <StatCard Icone={FileText} rotulo="Documentos" valor={String(docsVisiveis.length)} detalhe="comprovantes e contas" />
       </div>
 
       <div className="grade-graficos">
@@ -187,7 +221,7 @@ export default function AbaDashboard({ docs, irParaAdicionar, categorias, cores 
                             <span className="flex items-center gap-1.5">
                               <span
                                 className="size-2.5 shrink-0 rounded-[2px]"
-                                style={{ background: COR[item.payload.chave] || COR.desconhecido }}
+                                style={{ background: configFormas[item.payload.chave]?.color }}
                               />
                               <span className="text-muted-foreground">{item.payload.name}</span>
                             </span>
@@ -205,9 +239,9 @@ export default function AbaDashboard({ docs, irParaAdicionar, categorias, cores 
               </div>
             </div>
             <ul className="legenda">
-              {agregados.seriePizza.map((p) => (
+              {agregados.seriePizza.map((p, i) => (
                 <li key={p.chave}>
-                  <span className="ponto" style={{ background: COR[p.chave] || COR.desconhecido }} />
+                  <span className="ponto" style={{ background: CINZA_GRAFICO[i % CINZA_GRAFICO.length] }} />
                   <span className="legenda-nome">{p.name}</span>
                   <span className="legenda-valor mono">{brl(p.value)}</span>
                   <span className="legenda-pct">{totalPizza ? Math.round((p.value / totalPizza) * 100) + '%' : ''}</span>
@@ -220,13 +254,16 @@ export default function AbaDashboard({ docs, irParaAdicionar, categorias, cores 
 
       <div className="card categorias">
         <h3>Por categoria</h3>
-        {Object.keys(cats).map((c) => (
+        {Object.keys(cats).map((c, i) => (
           <div key={c} className="linha-categoria">
             <span className="cat-nome">{cats[c]}</span>
             <div className="cat-trilha">
               <div
                 className="cat-barra"
-                style={{ width: Math.max(2, ((agregados.porCategoria[c] || 0) / maxCategoria) * 100) + '%', background: (cores && cores[c]) || COR[c] || COR.pontual }}
+                style={{
+                  width: Math.max(2, ((agregados.porCategoria[c] || 0) / maxCategoria) * 100) + '%',
+                  background: CINZA_GRAFICO[i % CINZA_GRAFICO.length]
+                }}
               />
             </div>
             <span className="cat-valor mono">{brl(agregados.porCategoria[c] || 0)}</span>

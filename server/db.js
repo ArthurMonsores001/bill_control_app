@@ -44,6 +44,34 @@ async function initPg() {
         cor  TEXT NOT NULL
       );
     `);
+    // Integracao Google Sheets. DEFAULT 'pago' mantem as despesas ja existentes
+    // se comportando como antes, sem backfill.
+    await client.query(`ALTER TABLE despesas ADD COLUMN IF NOT EXISTS status       TEXT DEFAULT 'pago'`);
+    await client.query(`ALTER TABLE despesas ADD COLUMN IF NOT EXISTS origem       TEXT DEFAULT 'manual'`);
+    await client.query(`ALTER TABLE despesas ADD COLUMN IF NOT EXISTS origem_chave TEXT`);
+    await client.query(`ALTER TABLE despesas ADD COLUMN IF NOT EXISTS parcela      TEXT`);
+    // Historico: quando um valor de fato muda (ex.: status vira 'pago'), a rota
+    // grava aqui explicitamente (sem default de coluna: SQLite nao aceita
+    // default nao-constante em ADD COLUMN). Sync que nao mudou nada nao toca,
+    // entao isso marca "mudou agora de verdade", nao "ultima vez que sincronizei".
+    await client.query(`ALTER TABLE despesas ADD COLUMN IF NOT EXISTS atualizado_em TEXT`);
+    await client.query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS despesas_origem_chave_uniq
+        ON despesas (origem_chave) WHERE origem = 'sheets'
+    `);
+    // Uma linha por planilha ligada. Nao guarda segredo: a credencial continua
+    // so no ambiente. Perfil/categoria aqui poupam escolher a cada import.
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS planilhas (
+        id                TEXT PRIMARY KEY,
+        nome              TEXT NOT NULL,
+        sheet_id          TEXT NOT NULL UNIQUE,
+        perfil            TEXT DEFAULT 'empresa',
+        categoria         TEXT DEFAULT 'pontual',
+        sincronizado_em   TEXT
+      );
+    `);
+    await client.query(`ALTER TABLE despesas ADD COLUMN IF NOT EXISTS origem_planilha TEXT`);
   } finally {
     client.release();
   }
@@ -191,6 +219,39 @@ sqliteDb.run(`
     cor  TEXT NOT NULL
   );
 `);
+
+// Integracao Google Sheets. SQLite nao tem ADD COLUMN IF NOT EXISTS, entao
+// consulta o PRAGMA antes de cada ALTER.
+{
+  const existentes = new Set(
+    (sqliteDb.exec('PRAGMA table_info(despesas)')[0]?.values || []).map((linha) => linha[1])
+  );
+  const novasColunas = {
+    status: "TEXT DEFAULT 'pago'",
+    origem: "TEXT DEFAULT 'manual'",
+    origem_chave: 'TEXT',
+    parcela: 'TEXT',
+    origem_planilha: 'TEXT',
+    atualizado_em: 'TEXT'
+  };
+  for (const [nome, tipo] of Object.entries(novasColunas)) {
+    if (!existentes.has(nome)) sqliteDb.run(`ALTER TABLE despesas ADD COLUMN ${nome} ${tipo}`);
+  }
+  sqliteDb.run(`
+    CREATE UNIQUE INDEX IF NOT EXISTS despesas_origem_chave_uniq
+      ON despesas (origem_chave) WHERE origem = 'sheets'
+  `);
+  sqliteDb.run(`
+    CREATE TABLE IF NOT EXISTS planilhas (
+      id              TEXT PRIMARY KEY,
+      nome            TEXT NOT NULL,
+      sheet_id        TEXT NOT NULL UNIQUE,
+      perfil          TEXT DEFAULT 'empresa',
+      categoria       TEXT DEFAULT 'pontual',
+      sincronizado_em TEXT
+    );
+  `);
+}
 
 let lastBackupDate = '';
 

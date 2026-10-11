@@ -69,6 +69,7 @@ Cada item do array "despesas" segue:
   "forma_pagamento": "pix" | "cartao" | "boleto" | "debito" | "dinheiro" | "desconhecido",
   "categoria": "mensal" | "pontual" | "imposto",
   "perfil": "empresa" | "pessoal" | "casa" | null,
+  "status": "pago" | "pendente",
   "valor": numero decimal com ponto (ex: 154.90),
   "data": "AAAA-MM-DD",
   "beneficiario": "quem recebe o pagamento",
@@ -78,6 +79,7 @@ Cada item do array "despesas" segue:
 }
 
 Regras:
+- status "pendente": conta AINDA NAO PAGA (boleto a vencer, "em aberto", "vou pagar", "tenho um boleto dia X"). Nesse caso "data" e o VENCIMENTO. Qualquer gasto ja feito ("paguei", "comprei") e "pago".
 - Datas relativas: "hoje" = ${hoje}; "ontem" = um dia antes; "anteontem" = dois dias antes. Sem data mencionada, use ${hoje}.
 - Datas brasileiras sao dd/mm: o PRIMEIRO numero e o DIA. Converta para AAAA-MM-DD.
 - Valores brasileiros usam virgula como decimal: "1.234,56" significa 1234.56. "50 reais" = 50.00.

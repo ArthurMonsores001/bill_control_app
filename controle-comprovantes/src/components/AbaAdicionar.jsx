@@ -1,6 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { Upload, FileText, Image as ImageIcon, X, PencilLine, Loader2, AlertTriangle, RotateCcw, Plus } from 'lucide-react';
 import { TIPOS_ACEITOS, ehPlanilha, LIMITE_PDF_MB, LIMITE_IMAGEM_MB, LIMITE_PLANILHA_MB } from '../constants.js';
+import { buttonVariants } from '@/components/ui/button';
 import { todayIso, novoId } from '../utils/formatters.js';
 import { pdfParaBase64, comprimirImagem } from '../utils/imagens.js';
 import { analisarArquivo, analisarPlanilha } from '../services/analise.js';
@@ -169,10 +170,10 @@ export default function AbaAdicionar({ onNovaDespesa, avisar, categorias, onCria
         <p className="drop-titulo">Arraste boletos, comprovantes, contas ou planilhas</p>
         <p className="drop-sub">PDF, JPG, PNG, WEBP, GIF, CSV ou Excel · a análise identifica valor, data, forma de pagamento e categoria</p>
         <div className="drop-acoes">
-          <button type="button" className="btn btn-primary" onClick={() => inputRef.current && inputRef.current.click()}>
+          <button type="button" className={buttonVariants()} onClick={() => inputRef.current && inputRef.current.click()}>
             <Upload size={15} /> Escolher arquivos
           </button>
-          <button type="button" className="btn btn-ghost" onClick={adicionarManual}>
+          <button type="button" className={buttonVariants({ variant: 'outline' })} onClick={adicionarManual}>
             <PencilLine size={15} /> Lançar sem arquivo
           </button>
         </div>
@@ -209,7 +210,7 @@ export default function AbaAdicionar({ onNovaDespesa, avisar, categorias, onCria
                   <span className="status status-erro"><AlertTriangle size={13} /> Erro</span>
                 )}
 
-                <button type="button" className="btn-icone" aria-label="Remover da fila" onClick={() => removerItem(item.id)}>
+                <button type="button" className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })} aria-label="Remover da fila" onClick={() => removerItem(item.id)}>
                   <X size={15} />
                 </button>
               </div>
@@ -219,13 +220,13 @@ export default function AbaAdicionar({ onNovaDespesa, avisar, categorias, onCria
                   <p>{item.erro}</p>
                   <div className="acoes-erro">
                     {item.file && (TIPOS_ACEITOS.includes(item.tipoArquivo) || ehPlanilha(item.file)) && (
-                      <button type="button" className="btn btn-mini" onClick={() => processar(item)}>
+                      <button type="button" className={buttonVariants({ variant: 'outline', size: 'sm' })} onClick={() => processar(item)}>
                         <RotateCcw size={13} /> Tentar de novo
                       </button>
                     )}
                     <button
                       type="button"
-                      className="btn btn-mini"
+                      className={buttonVariants({ variant: 'outline', size: 'sm' })}
                       onClick={() => atualizarItem(item.id, {
                         status: 'revisao',
                         resultado: {
@@ -264,13 +265,13 @@ export default function AbaAdicionar({ onNovaDespesa, avisar, categorias, onCria
           <div className="preview-popup" onClick={(e) => e.stopPropagation()}>
             <div className="visor-topo">
               <span className="preview-popup-titulo">Usar esta imagem?</span>
-              <button type="button" className="btn-icone" onClick={descartarPendente}><X size={16} /></button>
+              <button type="button" className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })} onClick={descartarPendente}><X size={16} /></button>
             </div>
             <img src={pendente.url} alt="Preview" className="preview-popup-img" />
             <p className="preview-popup-nome">{pendente.file.name}</p>
             <div className="preview-popup-acoes">
-              <button type="button" className="btn btn-ghost" onClick={descartarPendente}>Cancelar</button>
-              <button type="button" className="btn btn-primary" onClick={confirmarPendente}>
+              <button type="button" className={buttonVariants({ variant: 'outline' })} onClick={descartarPendente}>Cancelar</button>
+              <button type="button" className={buttonVariants()} onClick={confirmarPendente}>
                 <Upload size={14} /> Analisar com IA
               </button>
             </div>

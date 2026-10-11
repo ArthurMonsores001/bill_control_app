@@ -29,10 +29,13 @@ services:
       SESSION_SECRET: ${SESSION_SECRET}
       LOGIN_PASSWORD: ${LOGIN_PASSWORD}
       GROQ_API_KEY: ${GROQ_API_KEY}
+      GOOGLE_SHEETS_CREDENCIAL: ${GOOGLE_SHEETS_CREDENCIAL:-}
+      GOOGLE_SHEETS_ID: ${GOOGLE_SHEETS_ID:-}
+      SYNC_AUTO_INTERVALO_MIN: ${SYNC_AUTO_INTERVALO_MIN:-1440}
     volumes:
       - uploads:/app/uploads
     ports:
-      - "3000:3000"
+      - "3001:3000"
 
   # ── Nginx (proxy reverso) ──
   nginx:

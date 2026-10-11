@@ -1,21 +1,33 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
-  LayoutDashboard, Receipt, Plus, MessageCircle, Check, Loader2, LogOut
+  LayoutDashboard, Receipt, Plus, MessageCircle, Check, Loader2, LogOut, CalendarClock,
+  Sun, Moon, BellRing, History, Fuel
 } from 'lucide-react';
 import {
   STORAGE_KEY, CATS_KEY, COR, CATEGORIAS, PALETA_CATS, TIMEOUT_TOAST_MS
 } from './constants.js';
-import { novoId } from './utils/formatters.js';
+import { novoId, todayIso } from './utils/formatters.js';
 import { obterImagem } from './utils/imagens.js';
-import { okFetch, buscarDados } from './services/api.js';
+import { okFetch, buscarDados, buscarPendencias, listarPlanilhas } from './services/api.js';
 import { useAutoClear } from './hooks/useAutoClear.js';
 import LoginScreen from './components/LoginScreen.jsx';
-import Barcode from './components/Barcode.jsx';
 import AbaDashboard from './components/AbaDashboard.jsx';
 import AbaAdicionar from './components/AbaAdicionar.jsx';
 import AbaChat from './components/AbaChat.jsx';
 import AbaDespesas from './components/AbaDespesas.jsx';
+import AbaPendencias from './components/AbaPendencias.jsx';
+import AbaNotificacoes from './components/AbaNotificacoes.jsx';
+import AbaHistorico from './components/AbaHistorico.jsx';
+import AbaCombustivel from './components/AbaCombustivel.jsx';
 import './app.css';
+
+function adicionarMeses(iso, quantidade) {
+  const [ano, mes, dia] = iso.split('-').map(Number);
+  const data = new Date(Date.UTC(ano, mes - 1 + quantidade, 1));
+  const ultimoDia = new Date(Date.UTC(data.getUTCFullYear(), data.getUTCMonth() + 1, 0)).getUTCDate();
+  data.setUTCDate(Math.min(dia, ultimoDia));
+  return data.toISOString().slice(0, 10);
+}
 
 export default function App() {
   const [autenticado, setAutenticado] = useState(null);
@@ -24,15 +36,30 @@ export default function App() {
   const [aba, setAba] = useState('dashboard');
   const [docs, setDocs] = useState([]);
   const [cats, setCats] = useState([]);
+  const [pendencias, setPendencias] = useState([]);
+  const [planilhas, setPlanilhas] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [toast, setToast] = useAutoClear(TIMEOUT_TOAST_MS);
+  const [tema, setTema] = useState(() => localStorage.getItem('tema') || 'dark');
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', tema === 'dark');
+    document.documentElement.style.colorScheme = tema;
+    localStorage.setItem('tema', tema);
+  }, [tema]);
 
   // Usado no boot (sessao ja valida) e logo apos o login. Sem o segundo caso a
   // tela abre com a lista vazia ate o proximo reload com sessao viva.
   const carregarDados = useCallback(async () => {
-    const { docs, cats } = await buscarDados();
+    const [{ docs, cats }, pend, plan] = await Promise.all([
+      buscarDados(),
+      buscarPendencias(),
+      listarPlanilhas().catch(() => ({ planilhas: [] }))
+    ]);
     setDocs(docs);
     setCats(cats);
+    setPendencias(pend);
+    setPlanilhas(plan.planilhas || []);
 
     const dadosLocais = localStorage.getItem(STORAGE_KEY);
     if (dadosLocais) {
@@ -67,6 +94,25 @@ export default function App() {
     }
   };
 
+  // Contas atrasadas ou vencendo nos proximos 2 dias, para o badge da aba
+  // Notificacoes. Mesmo criterio usado dentro de AbaNotificacoes.
+  const totalNotificacoes = useMemo(() => {
+    const hoje = todayIso();
+    return pendencias.filter((d) => {
+      if (!d.data) return false;
+      const dias = Math.round((new Date(d.data + 'T00:00:00Z') - new Date(hoje + 'T00:00:00Z')) / 86400000);
+      return dias <= 2;
+    }).length;
+  }, [pendencias]);
+
+  // Combustivel tem aba propria (AbaCombustivel) com KPI diferente do resto
+  // (boleto). Fica fora do Dashboard principal pra nao diluir aquele numero.
+  const docsSemCombustivel = useMemo(() => {
+    const planilhaPosto = planilhas.find((p) => (p.nome || '').toLowerCase().includes('posto'));
+    if (!planilhaPosto) return docs;
+    return docs.filter((d) => d.origem_planilha !== planilhaPosto.id);
+  }, [docs, planilhas]);
+
   const categoriasMap = useMemo(() => {
     const m = { ...CATEGORIAS };
     for (const c of cats) m[c.id] = c.nome;
@@ -99,19 +145,30 @@ export default function App() {
 
   const adicionarDespesa = async (docIn) => {
     const { imagemBlob, ...doc } = docIn;
+    const total = doc.categoria === 'mensal' ? Math.max(1, Math.min(60, Number(doc.repeticoes) || 1)) : 1;
+    delete doc.repeticoes;
+    const documentos = Array.from({ length: total }, (_, indice) => ({
+      ...doc,
+      id: indice === 0 ? doc.id : novoId(),
+      data: adicionarMeses(doc.data, indice),
+      ...(total > 1 ? { parcela: `${indice + 1} de ${total}` } : {})
+    }));
     if (imagemBlob) doc.tem_imagem = true;
     try {
-      await okFetch('/api/despesas', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(doc)
-      });
-      if (imagemBlob) {
-        const form = new FormData();
-        form.append('imagem', imagemBlob, 'imagem.jpg');
-        await okFetch(`/api/despesas/${doc.id}/imagem`, { method: 'POST', body: form });
+      for (const documento of documentos) {
+        if (imagemBlob) documento.tem_imagem = true;
+        await okFetch('/api/despesas', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(documento)
+        });
+        if (imagemBlob) {
+          const form = new FormData();
+          form.append('imagem', imagemBlob, 'imagem.jpg');
+          await okFetch(`/api/despesas/${documento.id}/imagem`, { method: 'POST', body: form });
+        }
       }
-      setDocs((prev) => [doc, ...prev]);
+      setDocs((prev) => [...documentos, ...prev]);
     } catch {
       setToast('Erro ao salvar despesa');
     }
@@ -131,7 +188,11 @@ export default function App() {
         form.append('imagem', imagemBlob, 'imagem.jpg');
         await okFetch(`/api/despesas/${id}/imagem`, { method: 'POST', body: form });
       }
-      setDocs((prev) => prev.map((d) => d.id === id ? { ...d, ...dados } : d));
+      // atualiza as duas listas: uma pendencia editada continua em `pendencias`
+      // ate a proxima carga, e o dashboard le de `docs`
+      const aplicar = (prev) => prev.map((d) => d.id === id ? { ...d, ...dados } : d);
+      setDocs(aplicar);
+      setPendencias(aplicar);
       setToast('Despesa atualizada');
     } catch {
       setToast('Erro ao atualizar despesa');
@@ -198,89 +259,94 @@ export default function App() {
     { id: 'dashboard', rotulo: 'Dashboard', Icone: LayoutDashboard },
     { id: 'adicionar', rotulo: 'Adicionar', Icone: Plus },
     { id: 'chat', rotulo: 'Chat', Icone: MessageCircle },
-    { id: 'despesas', rotulo: 'Despesas', Icone: Receipt }
+    { id: 'despesas', rotulo: 'Despesas', Icone: Receipt },
+    { id: 'pendencias', rotulo: 'Pendências', Icone: CalendarClock },
+    { id: 'notificacoes', rotulo: 'Notificações', Icone: BellRing },
+    { id: 'historico', rotulo: 'Histórico', Icone: History },
+    { id: 'combustivel', rotulo: 'Combustível', Icone: Fuel }
   ];
+  const abaAtual = ABAS.find((item) => item.id === aba) || ABAS[0];
 
   if (autenticado === null) return null;
   if (autenticado === false) return <LoginScreen onLogin={aposLogin} />;
 
   return (
     <div className="app">
-
-      <header className="cabecalho">
-        <div className="marca">
-          <Barcode seed="controle-comprovantes" altura={30} qtd={26} />
-          <div className="titulo-bloco">
-            <h1>Controle de Despesas</h1>
-            <p className="subtitulo">Boletos, PIX e contas analisados automaticamente, em um lugar só.</p>
+      <aside className="app-sidebar">
+        <div className="sidebar-brand">
+          <div className="sidebar-brand-copy">
+            <strong>Controle de Despesas</strong>
+            <span>workspace financeiro</span>
           </div>
         </div>
-        <button
-          onClick={fazerLogout}
-          style={{
-            background: 'none', border: 'none', cursor: 'pointer',
-            color: '#6B7280', fontSize: '13px', display: 'flex',
-            alignItems: 'center', gap: '5px', padding: '6px 10px',
-            borderRadius: '6px', transition: 'color 0.15s'
-          }}
-          onMouseEnter={(e) => e.currentTarget.style.color = '#16181D'}
-          onMouseLeave={(e) => e.currentTarget.style.color = '#6B7280'}
-          title="Sair"
-        >
-          <LogOut size={15} /> Sair
-        </button>
-      </header>
 
-      {temDadosLocais && (
-        <div style={{
-          background: '#FEF3C7', borderBottom: '1px solid #F59E0B',
-          padding: '10px 20px', display: 'flex', alignItems: 'center',
-          justifyContent: 'center', gap: '12px', fontSize: '13.5px'
-        }}>
-          <span>Você tem dados salvos neste navegador. Migrar para o servidor?</span>
-          <button
-            onClick={executarMigracao}
-            disabled={migrando}
-            style={{
-              background: '#D97706', color: '#fff', border: 'none',
-              borderRadius: '6px', padding: '5px 14px', fontWeight: 600,
-              cursor: migrando ? 'not-allowed' : 'pointer', opacity: migrando ? 0.7 : 1
-            }}
-          >
-            {migrando ? 'Migrando…' : 'Migrar agora'}
-          </button>
-          <button
-            onClick={() => setTemDadosLocais(false)}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#92400E', fontSize: '16px' }}
-          >
-            ×
+        <div className="sidebar-section-label">Workspace</div>
+        <nav className="tabs" aria-label="Seções">
+          {ABAS.map(({ id, rotulo, Icone }) => (
+            <button
+              key={id}
+              type="button"
+              className={'tab' + (aba === id ? ' tab-ativa' : '')}
+              onClick={() => setAba(id)}
+              aria-current={aba === id ? 'page' : undefined}
+            >
+              <Icone size={16} /> <span>{rotulo}</span>
+              {id === 'despesas' && docs.length > 0 ? <span className="tab-badge">{docs.length}</span> : null}
+              {id === 'pendencias' && pendencias.length > 0 ? <span className="tab-badge">{pendencias.length}</span> : null}
+              {id === 'notificacoes' && totalNotificacoes > 0 ? <span className="tab-badge">{totalNotificacoes}</span> : null}
+            </button>
+          ))}
+        </nav>
+
+        <div className="sidebar-spacer" />
+        <div className="sidebar-footer">
+          <div className="sidebar-status"><span className="status-dot" /> Dados sincronizados</div>
+          <button type="button" className="sidebar-logout" onClick={fazerLogout} title="Sair">
+            <LogOut size={15} /> Sair
           </button>
         </div>
-      )}
+      </aside>
 
-      <nav className="tabs" aria-label="Seções">
-        {ABAS.map(({ id, rotulo, Icone }) => (
-          <button
-            key={id}
-            type="button"
-            className={'tab' + (aba === id ? ' tab-ativa' : '')}
-            onClick={() => setAba(id)}
-          >
-            <Icone size={15} /> {rotulo}
-            {id === 'despesas' && docs.length > 0 ? <span className="tab-badge">{docs.length}</span> : null}
-          </button>
-        ))}
-      </nav>
+      <div className={'app-shell' + (aba === 'chat' ? ' app-shell-chat' : '')}>
+        <header className="cabecalho">
+          <div className="page-heading">
+            <span className="page-eyebrow">Controle de Despesas / {abaAtual.rotulo}</span>
+            <h1>{abaAtual.rotulo}</h1>
+            <p className="subtitulo">Boletos, PIX e contas analisados automaticamente, em um lugar só.</p>
+          </div>
+          <div className="header-meta">
+            <button
+              type="button"
+              className="tema-toggle"
+              onClick={() => setTema((t) => (t === 'dark' ? 'light' : 'dark'))}
+              aria-label="Alternar tema"
+              title="Alternar tema"
+            >
+              {tema === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
+            <span className="header-dot" /> Operação ativa
+          </div>
+        </header>
 
-      {carregando ? (
-        <div className="carregando-app">
-          <Loader2 size={17} className="girar" /> Carregando seus dados…
-        </div>
-      ) : (
-        <main>
+        {temDadosLocais && (
+          <div className="migration-banner">
+            <span>Você tem dados salvos neste navegador. Migrar para o servidor?</span>
+            <button onClick={executarMigracao} disabled={migrando}>
+              {migrando ? 'Migrando…' : 'Migrar agora'}
+            </button>
+            <button type="button" className="migration-close" onClick={() => setTemDadosLocais(false)} aria-label="Fechar aviso">×</button>
+          </div>
+        )}
+
+        {carregando ? (
+          <div className="carregando-app">
+            <Loader2 size={17} className="girar" /> Carregando seus dados…
+          </div>
+        ) : (
+          <main className="conteudo-principal">
           {aba === 'dashboard' && (
             <AbaDashboard
-              docs={docs}
+              docs={docsSemCombustivel}
               irParaAdicionar={() => setAba('adicionar')}
               categorias={categoriasMap}
               cores={coresCategorias}
@@ -300,6 +366,8 @@ export default function App() {
               avisar={setToast}
               categorias={categoriasMap}
               onCriarCategoria={criarCategoria}
+              planilhas={planilhas}
+              onSincronizado={carregarDados}
             />
           )}
           {aba === 'despesas' && (
@@ -309,11 +377,44 @@ export default function App() {
               onEditar={editarDespesa}
               categorias={categoriasMap}
               cores={coresCategorias}
+              planilhas={planilhas}
               onCriarCategoria={criarCategoria}
             />
           )}
-        </main>
-      )}
+          {aba === 'pendencias' && (
+            <AbaPendencias
+              pendencias={pendencias}
+              categorias={categoriasMap}
+              cores={coresCategorias}
+              onCriarCategoria={criarCategoria}
+              onEditar={editarDespesa}
+              onSincronizado={carregarDados}
+              avisar={setToast}
+            />
+          )}
+          {aba === 'notificacoes' && (
+            <AbaNotificacoes
+              pendencias={pendencias}
+              categorias={categoriasMap}
+              cores={coresCategorias}
+              onCriarCategoria={criarCategoria}
+              onEditar={editarDespesa}
+            />
+          )}
+          {aba === 'historico' && (
+            <AbaHistorico
+              docs={docs}
+              categorias={categoriasMap}
+              cores={coresCategorias}
+              planilhas={planilhas}
+            />
+          )}
+          {aba === 'combustivel' && (
+            <AbaCombustivel docs={docs} planilhas={planilhas} />
+          )}
+          </main>
+        )}
+      </div>
 
       {toast ? (
         <div className="toast" role="status">

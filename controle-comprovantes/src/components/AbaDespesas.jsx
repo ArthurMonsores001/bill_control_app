@@ -1,12 +1,16 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Download, Image as ImageIcon, ListFilter, PencilLine, Search, Trash2, X
+  CalendarDays, CreditCard, Download, Image as ImageIcon,
+  Layers, ListFilter, PencilLine, Search, Tag, Trash2, UserRound, X
 } from 'lucide-react';
 import { COR, FORMAS, CATEGORIAS, TIPOS_DOC, PERFIS, COR_PERFIL, TIMEOUT_CONFIRMACAO_MS } from '../constants.js';
 import { brl, dataBr, monthKey, monthLabel, normalizarTexto } from '../utils/formatters.js';
 import { exportarCsv } from '../services/analise.js';
 import Barcode from './Barcode.jsx';
 import Badge from './Badge.jsx';
+import { buttonVariants } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { cn } from '@/lib/utils';
 import FormRevisao from './FormRevisao.jsx';
 
 function VisorComprovante({ docId, titulo, onFechar }) {
@@ -28,7 +32,7 @@ function VisorComprovante({ docId, titulo, onFechar }) {
       <div className="visor-caixa" onClick={(e) => e.stopPropagation()}>
         <div className="visor-topo">
           <span>{titulo || 'Comprovante'}</span>
-          <button type="button" className="btn-icone" onClick={onFechar} aria-label="Fechar">
+          <button type="button" className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })} onClick={onFechar} aria-label="Fechar">
             <X size={16} />
           </button>
         </div>
@@ -42,13 +46,20 @@ function VisorComprovante({ docId, titulo, onFechar }) {
   );
 }
 
-export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cores, onCriarCategoria }) {
+export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cores, planilhas, onCriarCategoria }) {
   const cats = categorias || CATEGORIAS;
   const [busca, setBusca] = useState('');
   const [fForma, setFForma] = useState('todas');
   const [fCategoria, setFCategoria] = useState('todas');
   const [fMes, setFMes] = useState('todos');
   const [fPerfil, setFPerfil] = useState('todos');
+  const [fOrigem, setFOrigem] = useState('todas');
+
+  // id da planilha -> nome, para o badge de origem na linha
+  const nomePlanilha = useMemo(
+    () => Object.fromEntries((planilhas || []).map((p) => [p.id, p.nome])),
+    [planilhas]
+  );
   const [confirmando, setConfirmando] = useState(null);
   const [editando, setEditando] = useState(null);
   const [vendo, setVendo] = useState(null);
@@ -72,9 +83,11 @@ export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cor
       .filter((d) => fCategoria === 'todas' || d.categoria === fCategoria)
       .filter((d) => fMes === 'todos' || monthKey(d.data) === fMes)
       .filter((d) => fPerfil === 'todos' || d.perfil === fPerfil)
+      .filter((d) => fOrigem === 'todas'
+        || (fOrigem === 'manual' ? !d.origem_planilha : d.origem_planilha === fOrigem))
       .slice()
       .sort((a, b) => (b.data || '').localeCompare(a.data || ''));
-  }, [docs, busca, fForma, fCategoria, fMes, fPerfil]);
+  }, [docs, busca, fForma, fCategoria, fMes, fPerfil, fOrigem]);
 
   const totalFiltrado = filtrados.reduce((s, d) => s + (d.valor || 0), 0);
 
@@ -91,48 +104,75 @@ export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cor
             onChange={(e) => setBusca(e.target.value)}
           />
           {busca && (
-            <button type="button" className="btn-icone busca-limpar" onClick={() => setBusca('')}>
+            <button type="button" className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'busca-limpar')} onClick={() => setBusca('')}>
               <X size={13} />
             </button>
           )}
         </div>
         <div className="filtros-linha">
-          <div className="grupo-filtro">
-            <span className="filtro-rotulo">Pagamento</span>
-            <select value={fForma} onChange={(e) => setFForma(e.target.value)}>
-              <option value="todas">Todas</option>
+          <Select value={fForma} onValueChange={setFForma}>
+            <SelectTrigger size="sm" className="gap-2">
+              <CreditCard size={14} className="text-muted-foreground" />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todas">Todas as formas</SelectItem>
               {['pix', 'cartao', 'boleto', 'debito', 'dinheiro'].map((k) => (
-                <option key={k} value={k}>{FORMAS[k]}</option>
+                <SelectItem key={k} value={k}>{FORMAS[k]}</SelectItem>
               ))}
-            </select>
-          </div>
-          <div className="grupo-filtro">
-            <span className="filtro-rotulo">Categoria</span>
-            <select value={fCategoria} onChange={(e) => setFCategoria(e.target.value)}>
-              <option value="todas">Todas</option>
+            </SelectContent>
+          </Select>
+          <Select value={fCategoria} onValueChange={setFCategoria}>
+            <SelectTrigger size="sm" className="gap-2">
+              <Tag size={14} className="text-muted-foreground" />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todas">Todas as categorias</SelectItem>
               {Object.keys(cats).map((k) => (
-                <option key={k} value={k}>{cats[k]}</option>
+                <SelectItem key={k} value={k}>{cats[k]}</SelectItem>
               ))}
-            </select>
-          </div>
-          <div className="grupo-filtro">
-            <span className="filtro-rotulo">Mês</span>
-            <select value={fMes} onChange={(e) => setFMes(e.target.value)}>
-              <option value="todos">Todos</option>
+            </SelectContent>
+          </Select>
+          <Select value={fMes} onValueChange={setFMes}>
+            <SelectTrigger size="sm" className="gap-2">
+              <CalendarDays size={14} className="text-muted-foreground" />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todos">Todos os meses</SelectItem>
               {mesesDisponiveis.map((k) => (
-                <option key={k} value={k}>{monthLabel(k)}</option>
+                <SelectItem key={k} value={k}>{monthLabel(k)}</SelectItem>
               ))}
-            </select>
-          </div>
-          <div className="grupo-filtro">
-            <span className="filtro-rotulo">Perfil</span>
-            <select value={fPerfil} onChange={(e) => setFPerfil(e.target.value)}>
-              <option value="todos">Todos</option>
+            </SelectContent>
+          </Select>
+          <Select value={fPerfil} onValueChange={setFPerfil}>
+            <SelectTrigger size="sm" className="gap-2">
+              <UserRound size={14} className="text-muted-foreground" />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todos">Todos os perfis</SelectItem>
               {Object.keys(PERFIS).map((k) => (
-                <option key={k} value={k}>{PERFIS[k]}</option>
+                <SelectItem key={k} value={k}>{PERFIS[k]}</SelectItem>
               ))}
-            </select>
-          </div>
+            </SelectContent>
+          </Select>
+          {planilhas?.length > 0 && (
+            <Select value={fOrigem} onValueChange={setFOrigem}>
+              <SelectTrigger size="sm" className="gap-2">
+                <Layers size={14} className="text-muted-foreground" />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todas">Todas as origens</SelectItem>
+                <SelectItem value="manual">Digitadas à mão</SelectItem>
+                {planilhas.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>{p.nome}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
         </div>
       </div>
 
@@ -141,7 +181,7 @@ export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cor
         <span className="resumo-total mono">{brl(totalFiltrado)}</span>
         <button
           type="button"
-          className="btn btn-ghost btn-exportar"
+          className={cn(buttonVariants({ variant: 'outline' }), 'btn-exportar')}
           onClick={() => exportarCsv(filtrados, cats)}
           disabled={!filtrados.length}
         >
@@ -176,6 +216,9 @@ export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cor
                   <Badge cor={COR[d.forma_pagamento] || COR.desconhecido}>{FORMAS[d.forma_pagamento] || '—'}</Badge>
                   <Badge cor={(cores && cores[d.categoria]) || COR[d.categoria] || COR.pontual}>{cats[d.categoria] || '—'}</Badge>
                   {d.perfil && <Badge cor={COR_PERFIL[d.perfil] || '#667085'}>{PERFIS[d.perfil]}</Badge>}
+                  {nomePlanilha[d.origem_planilha] && (
+                    <Badge cor="var(--texto-fraco)">{nomePlanilha[d.origem_planilha]}</Badge>
+                  )}
                 </div>
                 <select
                   className="perfil-select"
@@ -194,7 +237,7 @@ export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cor
                 {d.tem_imagem ? (
                   <button
                     type="button"
-                    className="btn-icone"
+                    className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
                     aria-label={'Ver comprovante de ' + (d.descricao || 'despesa')}
                     onClick={() => setVendo(d)}
                   >
@@ -203,7 +246,7 @@ export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cor
                 ) : null}
                 <button
                   type="button"
-                  className={'btn-icone' + (editando === d.id ? ' btn-icone-ativo' : '')}
+                  className={buttonVariants({ variant: editando === d.id ? 'secondary' : 'ghost', size: 'icon-sm' })}
                   aria-label={'Editar ' + (d.descricao || 'despesa')}
                   onClick={() => { setEditando(editando === d.id ? null : d.id); setConfirmando(null); }}
                 >
@@ -212,7 +255,7 @@ export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cor
                 {confirmando === d.id ? (
                   <button
                     type="button"
-                    className="btn btn-mini btn-perigo"
+                    className={buttonVariants({ variant: 'destructive', size: 'sm' })}
                     onClick={() => { onExcluir(d.id); setConfirmando(null); }}
                   >
                     Confirmar
@@ -220,7 +263,7 @@ export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cor
                 ) : (
                   <button
                     type="button"
-                    className="btn-icone"
+                    className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
                     aria-label={'Excluir ' + (d.descricao || 'despesa')}
                     onClick={() => { setConfirmando(d.id); setEditando(null); }}
                   >

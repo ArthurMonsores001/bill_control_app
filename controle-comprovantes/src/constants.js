@@ -21,6 +21,13 @@ export const COR = {
 
 export const PALETA_CATS = ['#9333EA', '#C2410C', '#0E7490', '#BE185D', '#7C3AED', '#A16207'];
 
+/* Rampa cinza dos graficos, do mais claro ao mais escuro. Resolve pelos tokens
+   --chart-*, entao acompanha o tema sozinha. Indexada por posicao: as series
+   ja chegam ordenadas por valor, entao a fatia maior fica mais clara. */
+export const CINZA_GRAFICO = [
+  'var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)'
+];
+
 export const COR_PERFIL = {
   empresa: '#0E7490',
   pessoal: '#7C3AED',

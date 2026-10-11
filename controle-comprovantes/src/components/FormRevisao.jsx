@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { AlertTriangle, Check, X } from 'lucide-react';
 import { parseValorParaFloat } from '../services/groqClient.js';
+import { buttonVariants } from '@/components/ui/button';
 import { CATEGORIAS, FORMAS, TIPOS_DOC, PERFIS, COR_PERFIL } from '../constants.js';
 import { todayIso } from '../utils/formatters.js';
 import { comprimirImagem } from '../utils/imagens.js';
@@ -14,6 +15,7 @@ export default function FormRevisao({ inicial, origem, categorias, onCriarCatego
     perfil: inicial.perfil || null,
     valor: inicial.valor != null ? String(inicial.valor) : '',
     data: inicial.data || todayIso(),
+    repeticoes: inicial.repeticoes || 1,
     beneficiario: inicial.beneficiario || '',
     descricao: inicial.descricao || '',
     observacao: inicial.observacao || ''
@@ -29,10 +31,12 @@ export default function FormRevisao({ inicial, origem, categorias, onCriarCatego
   );
   useEffect(() => () => { if (urlPrevia) URL.revokeObjectURL(urlPrevia); }, [urlPrevia]);
 
-  const criarCategoria = () => {
+  const criarCategoria = async () => {
     const nome = novaCat.trim();
     if (!nome || !onCriarCategoria) return;
-    const id = onCriarCategoria(nome);
+    // onCriarCategoria e async: sem await, `id` seria a Promise e a despesa
+    // salvaria a categoria como objeto vazio.
+    const id = await onCriarCategoria(nome);
     setF((prev) => ({ ...prev, categoria: id }));
     setCriandoCat(false);
     setNovaCat('');
@@ -50,6 +54,11 @@ export default function FormRevisao({ inicial, origem, categorias, onCriarCatego
       setErro('Informe uma data válida.');
       return;
     }
+    const repeticoes = Number(f.repeticoes);
+    if (f.categoria === 'mensal' && (!Number.isInteger(repeticoes) || repeticoes < 1 || repeticoes > 60)) {
+      setErro('Informe uma quantidade de meses entre 1 e 60.');
+      return;
+    }
     const dados = {
       tipo_documento: f.tipo_documento,
       forma_pagamento: f.forma_pagamento,
@@ -57,6 +66,7 @@ export default function FormRevisao({ inicial, origem, categorias, onCriarCatego
       perfil: f.perfil || null,
       valor: Math.round(valorNum * 100) / 100,
       data: f.data,
+      ...(f.categoria === 'mensal' ? { repeticoes } : {}),
       beneficiario: f.beneficiario.trim(),
       descricao: f.descricao.trim(),
       observacao: f.observacao.trim()
@@ -134,6 +144,19 @@ export default function FormRevisao({ inicial, origem, categorias, onCriarCatego
             {onCriarCategoria ? <option value="__nova__">+ Nova categoria…</option> : null}
           </select>
         </label>
+        {f.categoria === 'mensal' && (
+          <label className="field">
+            <span>Repetir por (meses)</span>
+            <input
+              type="number"
+              min="1"
+              max="60"
+              step="1"
+              value={f.repeticoes}
+              onChange={mudar('repeticoes')}
+            />
+          </label>
+        )}
         {criandoCat && (
           <label className="field">
             <span>Nome da nova categoria</span>
@@ -146,7 +169,7 @@ export default function FormRevisao({ inicial, origem, categorias, onCriarCatego
                 placeholder="Ex.: Saúde, Educação"
                 autoFocus
               />
-              <button type="button" className="btn btn-mini" onClick={criarCategoria}>
+              <button type="button" className={buttonVariants({ variant: 'outline', size: 'sm' })} onClick={criarCategoria}>
                 <Check size={13} /> Criar
               </button>
             </div>
@@ -185,7 +208,7 @@ export default function FormRevisao({ inicial, origem, categorias, onCriarCatego
           {imagemNova ? (
             <div className="anexo-linha">
               <img className="anexo-thumb" src={urlPrevia} alt="Prévia do comprovante" />
-              <button type="button" className="btn btn-mini" onClick={() => setImagemNova(null)}>
+              <button type="button" className={buttonVariants({ variant: 'outline', size: 'sm' })} onClick={() => setImagemNova(null)}>
                 <X size={13} /> Remover
               </button>
             </div>
@@ -205,10 +228,10 @@ export default function FormRevisao({ inicial, origem, categorias, onCriarCatego
       </div>
       {erro ? <div className="erro-form">{erro}</div> : null}
       <div className="acoes-revisao">
-        <button type="button" className="btn btn-primary" onClick={salvar}>
+        <button type="button" className={buttonVariants()} onClick={salvar}>
           <Check size={15} /> Salvar despesa
         </button>
-        <button type="button" className="btn btn-ghost" onClick={onDescartar}>
+        <button type="button" className={buttonVariants({ variant: 'outline' })} onClick={onDescartar}>
           Descartar
         </button>
         {origem ? <span className="origem-arquivo">{origem}</span> : null}

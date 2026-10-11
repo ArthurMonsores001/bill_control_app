@@ -38,6 +38,7 @@ export function normalizarResultado(r) {
     descricao: typeof obj.descricao === 'string' ? obj.descricao : '',
     observacao: typeof obj.observacao === 'string' ? obj.observacao : '',
     perfil: ['empresa', 'pessoal', 'casa'].includes(obj.perfil) ? obj.perfil : null,
+    status: obj.status === 'pendente' ? 'pendente' : 'pago',
     confianca: ['alta', 'media', 'baixa'].includes(obj.confianca) ? obj.confianca : 'media'
   };
 }

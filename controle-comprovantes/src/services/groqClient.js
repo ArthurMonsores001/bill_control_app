@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 
-const GROQ_MODEL = 'llama-3.3-70b-versatile';
+const GROQ_MODEL = 'openai/gpt-oss-120b';
 
 /* ============================ chamada unificada para Groq ============================ */
 
