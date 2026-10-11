@@ -4,7 +4,7 @@
 
 ```bash
 cd /opt
-git clone https://github.com/ArthurMonsores13/bill_control_app.git bill_control
+git clone https://github.com/ArthurMonsores001/bill_control_app.git bill_control
 cd bill_control
 
 # Configurar variáveis
@@ -36,7 +36,7 @@ Atualizar: `git pull && docker compose up -d --build`
 
 ```bash
 cd /opt
-git clone https://github.com/ArthurMonsores13/bill_control_app.git bill_control
+git clone https://github.com/ArthurMonsores001/bill_control_app.git bill_control
 cd bill_control
 
 # Instalar dependências do servidor

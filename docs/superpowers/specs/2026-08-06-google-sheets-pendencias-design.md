@@ -7,7 +7,7 @@
 
 O usuário mantém uma planilha no Google Sheets com os boletos da empresa: o que já
 pagou e o que ainda vai pagar. Hoje ele redigita essas linhas à mão no Bill Control
-(as 24 despesas atuais no banco vieram dela). Quer que o app leia a planilha
+(as despesas atuais no banco vieram dela). Quer que o app leia a planilha
 direto e mostre as pendências separadas do gasto consumado.
 
 ## Formato da planilha
@@ -18,11 +18,11 @@ Uma aba por ano (`2025`, `2026`, …). Cabeçalho na linha 1, dados a partir da 
 |-----|-----------|---------|-----|
 | A | `Mes` | `maio` | Rótulo informativo. **Ignorado** — a data vem de `Vencimento` |
 | B | `Vencimento` | `06/05/2026` | `despesas.data` (DD/MM/YYYY) |
-| C | `Loja` | `Granvia` | `despesas.beneficiario` |
+| C | `Loja` | `Autopecas` | `despesas.beneficiario` |
 | D | `Valor` | `R$ 427,00` | `despesas.valor` (formato BR) |
 | E | `Quantitativo` | `1/3` | `despesas.parcela`. Vazio = não parcelado |
 | F | `Situação` | `Pago!` | `despesas.status` |
-| G | `Observação` | `Boleto Junta Motor` | `despesas.descricao` |
+| G | `Observação` | `Boleto Peca Motor` | `despesas.descricao` |
 
 `Situação` tem exatamente dois valores: `Pago!` e `Aberto!`.
 
