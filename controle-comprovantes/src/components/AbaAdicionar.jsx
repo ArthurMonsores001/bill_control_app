@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { Upload, FileText, Image as ImageIcon, X, PencilLine, Loader2, AlertTriangle, RotateCcw, Plus } from 'lucide-react';
 import { TIPOS_ACEITOS, ehPlanilha, LIMITE_PDF_MB, LIMITE_IMAGEM_MB, LIMITE_PLANILHA_MB } from '../constants.js';
 import { buttonVariants } from '@/components/ui/button';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { todayIso, novoId } from '../utils/formatters.js';
 import { pdfParaBase64, comprimirImagem } from '../utils/imagens.js';
 import { analisarArquivo, analisarPlanilha } from '../services/analise.js';
@@ -257,17 +258,13 @@ export default function AbaAdicionar({ onNovaDespesa, avisar, categorias, onCria
       )}
 
       <p className="nota-rodape">
-        A análise lê o arquivo apenas para extrair os dados. Ao salvar, uma cópia comprimida da imagem do comprovante fica guardada somente neste navegador, para você consultar depois na aba Despesas.
+        A análise lê o arquivo apenas para extrair os dados. Ao salvar, uma cópia comprimida da imagem do comprovante fica guardada no servidor, para você consultar depois em Contas.
       </p>
 
-      {pendente && (
-        <div className="visor-fundo" onClick={descartarPendente}>
-          <div className="preview-popup" onClick={(e) => e.stopPropagation()}>
-            <div className="visor-topo">
-              <span className="preview-popup-titulo">Usar esta imagem?</span>
-              <button type="button" className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })} onClick={descartarPendente}><X size={16} /></button>
-            </div>
-            <img src={pendente.url} alt="Preview" className="preview-popup-img" />
+      <Dialog open={!!pendente} onOpenChange={(aberto) => { if (!aberto) descartarPendente(); }}>
+        {pendente && (
+          <DialogContent titulo="Usar esta imagem?">
+            <img src={pendente.url} alt={'Prévia de ' + pendente.file.name} className="preview-popup-img" />
             <p className="preview-popup-nome">{pendente.file.name}</p>
             <div className="preview-popup-acoes">
               <button type="button" className={buttonVariants({ variant: 'outline' })} onClick={descartarPendente}>Cancelar</button>
@@ -275,9 +272,9 @@ export default function AbaAdicionar({ onNovaDespesa, avisar, categorias, onCria
                 <Upload size={14} /> Analisar com IA
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </DialogContent>
+        )}
+      </Dialog>
     </div>
   );
 }

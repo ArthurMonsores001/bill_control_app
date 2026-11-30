@@ -9,6 +9,7 @@ import { exportarCsv } from '../services/analise.js';
 import Barcode from './Barcode.jsx';
 import Badge from './Badge.jsx';
 import { buttonVariants } from '@/components/ui/button';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
 import FormRevisao from './FormRevisao.jsx';
@@ -21,28 +22,16 @@ function VisorComprovante({ docId, titulo, onFechar }) {
     setErro('');
   }, [docId]);
 
-  useEffect(() => {
-    const fechar = (e) => { if (e.key === 'Escape') onFechar(); };
-    window.addEventListener('keydown', fechar);
-    return () => window.removeEventListener('keydown', fechar);
-  }, [onFechar]);
-
   return (
-    <div className="visor-fundo" onClick={onFechar} role="dialog" aria-label="Comprovante">
-      <div className="visor-caixa" onClick={(e) => e.stopPropagation()}>
-        <div className="visor-topo">
-          <span>{titulo || 'Comprovante'}</span>
-          <button type="button" className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })} onClick={onFechar} aria-label="Fechar">
-            <X size={16} />
-          </button>
-        </div>
+    <Dialog open onOpenChange={(aberto) => { if (!aberto) onFechar(); }}>
+      <DialogContent titulo={titulo || 'Comprovante'} className="w-[min(92vw,720px)]">
         {erro ? (
           <p className="visor-aviso">{erro}</p>
         ) : (
           <img className="visor-img" src={url} alt="Comprovante da despesa" onError={() => setErro('Imagem não disponível')} />
         )}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -215,7 +204,7 @@ export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cor
                 <div className="despesa-tags">
                   <Badge cor={COR[d.forma_pagamento] || COR.desconhecido}>{FORMAS[d.forma_pagamento] || '—'}</Badge>
                   <Badge cor={(cores && cores[d.categoria]) || COR[d.categoria] || COR.pontual}>{cats[d.categoria] || '—'}</Badge>
-                  {d.perfil && <Badge cor={COR_PERFIL[d.perfil] || '#667085'}>{PERFIS[d.perfil]}</Badge>}
+                  {d.perfil && <Badge cor={COR_PERFIL[d.perfil] || COR.pontual}>{PERFIS[d.perfil]}</Badge>}
                   {nomePlanilha[d.origem_planilha] && (
                     <Badge cor="var(--texto-fraco)">{nomePlanilha[d.origem_planilha]}</Badge>
                   )}

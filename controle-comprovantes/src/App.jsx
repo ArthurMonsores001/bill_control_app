@@ -1,15 +1,10 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
-  LayoutDashboard, Receipt, Plus, MessageCircle, Check, Loader2, LogOut, CalendarClock,
-  Sun, Moon, BellRing, History, Fuel
+  LayoutDashboard, Receipt, Plus, BarChart3, Check, LogOut, Sun, Moon, BellRing
 } from 'lucide-react';
-import {
-  STORAGE_KEY, CATS_KEY, COR, CATEGORIAS, PALETA_CATS, TIMEOUT_TOAST_MS
-} from './constants.js';
-import { novoId, todayIso } from './utils/formatters.js';
-import { obterImagem } from './utils/imagens.js';
-import { okFetch, buscarDados, buscarPendencias, listarPlanilhas } from './services/api.js';
+import { TIMEOUT_TOAST_MS } from './constants.js';
 import { useAutoClear } from './hooks/useAutoClear.js';
+import { useDados } from './hooks/useDados.js';
 import LoginScreen from './components/LoginScreen.jsx';
 import AbaDashboard from './components/AbaDashboard.jsx';
 import AbaAdicionar from './components/AbaAdicionar.jsx';
@@ -21,54 +16,37 @@ import AbaHistorico from './components/AbaHistorico.jsx';
 import AbaCombustivel from './components/AbaCombustivel.jsx';
 import './app.css';
 
-function adicionarMeses(iso, quantidade) {
-  const [ano, mes, dia] = iso.split('-').map(Number);
-  const data = new Date(Date.UTC(ano, mes - 1 + quantidade, 1));
-  const ultimoDia = new Date(Date.UTC(data.getUTCFullYear(), data.getUTCMonth() + 1, 0)).getUTCDate();
-  data.setUTCDate(Math.min(dia, ultimoDia));
-  return data.toISOString().slice(0, 10);
+// 4 destinos na navegacao; cada um agrupa abas relacionadas (sub-abas no cabecalho).
+const NAV = [
+  { id: 'inicio', rotulo: 'Início', Icone: LayoutDashboard, abas: [{ id: 'dashboard', rotulo: 'Dashboard' }] },
+  { id: 'contas', rotulo: 'Contas', Icone: Receipt, abas: [{ id: 'despesas', rotulo: 'Despesas' }, { id: 'pendencias', rotulo: 'Pendências' }] },
+  { id: 'adicionar', rotulo: 'Adicionar', Icone: Plus, abas: [{ id: 'adicionar', rotulo: 'Enviar arquivo' }, { id: 'chat', rotulo: 'Conversar' }] },
+  { id: 'relatorios', rotulo: 'Relatórios', Icone: BarChart3, abas: [{ id: 'historico', rotulo: 'Histórico' }, { id: 'combustivel', rotulo: 'Combustível' }] }
+];
+
+function Carregando() {
+  return (
+    <div className="skeleton-grid" role="status" aria-label="Carregando seus dados">
+      <div className="skeleton" /><div className="skeleton" /><div className="skeleton" /><div className="skeleton" />
+      <div className="skeleton skeleton-grande" />
+    </div>
+  );
 }
 
 export default function App() {
   const [autenticado, setAutenticado] = useState(null);
-  const [temDadosLocais, setTemDadosLocais] = useState(false);
-  const [migrando, setMigrando] = useState(false);
   const [aba, setAba] = useState('dashboard');
-  const [docs, setDocs] = useState([]);
-  const [cats, setCats] = useState([]);
-  const [pendencias, setPendencias] = useState([]);
-  const [planilhas, setPlanilhas] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [toast, setToast] = useAutoClear(TIMEOUT_TOAST_MS);
   const [tema, setTema] = useState(() => localStorage.getItem('tema') || 'dark');
+  const dados = useDados(setToast);
+  const { carregarDados } = dados;
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', tema === 'dark');
     document.documentElement.style.colorScheme = tema;
     localStorage.setItem('tema', tema);
   }, [tema]);
-
-  // Usado no boot (sessao ja valida) e logo apos o login. Sem o segundo caso a
-  // tela abre com a lista vazia ate o proximo reload com sessao viva.
-  const carregarDados = useCallback(async () => {
-    const [{ docs, cats }, pend, plan] = await Promise.all([
-      buscarDados(),
-      buscarPendencias(),
-      listarPlanilhas().catch(() => ({ planilhas: [] }))
-    ]);
-    setDocs(docs);
-    setCats(cats);
-    setPendencias(pend);
-    setPlanilhas(plan.planilhas || []);
-
-    const dadosLocais = localStorage.getItem(STORAGE_KEY);
-    if (dadosLocais) {
-      try {
-        const parsed = JSON.parse(dadosLocais);
-        if (Array.isArray(parsed) && parsed.length > 0) setTemDadosLocais(true);
-      } catch {}
-    }
-  }, []);
 
   useEffect(() => {
     fetch('/api/auth-check')
@@ -94,181 +72,25 @@ export default function App() {
     }
   };
 
-  // Contas atrasadas ou vencendo nos proximos 2 dias, para o badge da aba
-  // Notificacoes. Mesmo criterio usado dentro de AbaNotificacoes.
-  const totalNotificacoes = useMemo(() => {
-    const hoje = todayIso();
-    return pendencias.filter((d) => {
-      if (!d.data) return false;
-      const dias = Math.round((new Date(d.data + 'T00:00:00Z') - new Date(hoje + 'T00:00:00Z')) / 86400000);
-      return dias <= 2;
-    }).length;
-  }, [pendencias]);
-
-  // Combustivel tem aba propria (AbaCombustivel) com KPI diferente do resto
-  // (boleto). Fica fora do Dashboard principal pra nao diluir aquele numero.
-  const docsSemCombustivel = useMemo(() => {
-    const planilhaPosto = planilhas.find((p) => (p.nome || '').toLowerCase().includes('posto'));
-    if (!planilhaPosto) return docs;
-    return docs.filter((d) => d.origem_planilha !== planilhaPosto.id);
-  }, [docs, planilhas]);
-
-  const categoriasMap = useMemo(() => {
-    const m = { ...CATEGORIAS };
-    for (const c of cats) m[c.id] = c.nome;
-    return m;
-  }, [cats]);
-
-  const coresCategorias = useMemo(() => {
-    const m = { mensal: COR.mensal, pontual: COR.pontual, imposto: COR.imposto };
-    for (const c of cats) m[c.id] = c.cor;
-    return m;
-  }, [cats]);
-
-  const criarCategoria = async (nome) => {
-    const existente = cats.find((c) => c.nome.toLowerCase() === nome.toLowerCase());
-    if (existente) return existente.id;
-    const id = 'cat-' + novoId();
-    const cor = PALETA_CATS[cats.length % PALETA_CATS.length];
-    try {
-      await okFetch('/api/categorias', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, nome, cor })
-      });
-      setCats((prev) => [...prev, { id, nome, cor }]);
-    } catch {
-      setToast('Erro ao criar categoria');
-    }
-    return id;
-  };
-
-  const adicionarDespesa = async (docIn) => {
-    const { imagemBlob, ...doc } = docIn;
-    const total = doc.categoria === 'mensal' ? Math.max(1, Math.min(60, Number(doc.repeticoes) || 1)) : 1;
-    delete doc.repeticoes;
-    const documentos = Array.from({ length: total }, (_, indice) => ({
-      ...doc,
-      id: indice === 0 ? doc.id : novoId(),
-      data: adicionarMeses(doc.data, indice),
-      ...(total > 1 ? { parcela: `${indice + 1} de ${total}` } : {})
-    }));
-    if (imagemBlob) doc.tem_imagem = true;
-    try {
-      for (const documento of documentos) {
-        if (imagemBlob) documento.tem_imagem = true;
-        await okFetch('/api/despesas', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(documento)
-        });
-        if (imagemBlob) {
-          const form = new FormData();
-          form.append('imagem', imagemBlob, 'imagem.jpg');
-          await okFetch(`/api/despesas/${documento.id}/imagem`, { method: 'POST', body: form });
-        }
-      }
-      setDocs((prev) => [...documentos, ...prev]);
-    } catch {
-      setToast('Erro ao salvar despesa');
-    }
-  };
-
-  const editarDespesa = async (id, dadosIn) => {
-    const { imagemBlob, ...dados } = dadosIn;
-    if (imagemBlob) dados.tem_imagem = true;
-    try {
-      await okFetch(`/api/despesas/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(dados)
-      });
-      if (imagemBlob) {
-        const form = new FormData();
-        form.append('imagem', imagemBlob, 'imagem.jpg');
-        await okFetch(`/api/despesas/${id}/imagem`, { method: 'POST', body: form });
-      }
-      // atualiza as duas listas: uma pendencia editada continua em `pendencias`
-      // ate a proxima carga, e o dashboard le de `docs`
-      const aplicar = (prev) => prev.map((d) => d.id === id ? { ...d, ...dados } : d);
-      setDocs(aplicar);
-      setPendencias(aplicar);
-      setToast('Despesa atualizada');
-    } catch {
-      setToast('Erro ao atualizar despesa');
-    }
-  };
-
-  const excluirDespesa = async (id) => {
-    try {
-      await okFetch(`/api/despesas/${id}`, { method: 'DELETE' });
-      setDocs((prev) => prev.filter((d) => d.id !== id));
-      setToast('Despesa excluída');
-    } catch {
-      setToast('Erro ao excluir despesa');
-    }
-  };
-
-  const executarMigracao = async () => {
-    setMigrando(true);
-    try {
-      const rawDocs = localStorage.getItem(STORAGE_KEY);
-      const rawCats = localStorage.getItem(CATS_KEY);
-      const despesas = rawDocs ? JSON.parse(rawDocs) : [];
-      const categorias = rawCats ? JSON.parse(rawCats) : [];
-
-      await okFetch('/api/migrate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ despesas, categorias })
-      });
-
-      for (const d of despesas) {
-        if (!d.tem_imagem) continue;
-        try {
-          const blob = await obterImagem(d.id);
-          if (!blob) continue;
-          const form = new FormData();
-          form.append('imagem', blob, 'imagem.jpg');
-          await fetch(`/api/despesas/${d.id}/imagem`, { method: 'POST', body: form });
-        } catch {}
-      }
-
-      localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem(CATS_KEY);
-      setTemDadosLocais(false);
-
-      const { docs: novasDespesas, cats: novasCats } = await buscarDados();
-      setDocs(novasDespesas);
-      setCats(novasCats);
-      setToast('Migração concluída com sucesso!');
-    } catch {
-      setToast('Erro na migração. Tente novamente.');
-    } finally {
-      setMigrando(false);
-    }
-  };
-
   const fazerLogout = async () => {
     await fetch('/api/logout', { method: 'POST' });
     setAutenticado(false);
     setAba('dashboard');
   };
 
-  const ABAS = [
-    { id: 'dashboard', rotulo: 'Dashboard', Icone: LayoutDashboard },
-    { id: 'adicionar', rotulo: 'Adicionar', Icone: Plus },
-    { id: 'chat', rotulo: 'Chat', Icone: MessageCircle },
-    { id: 'despesas', rotulo: 'Despesas', Icone: Receipt },
-    { id: 'pendencias', rotulo: 'Pendências', Icone: CalendarClock },
-    { id: 'notificacoes', rotulo: 'Notificações', Icone: BellRing },
-    { id: 'historico', rotulo: 'Histórico', Icone: History },
-    { id: 'combustivel', rotulo: 'Combustível', Icone: Fuel }
-  ];
-  const abaAtual = ABAS.find((item) => item.id === aba) || ABAS[0];
-
   if (autenticado === null) return null;
   if (autenticado === false) return <LoginScreen onLogin={aposLogin} />;
+
+  const {
+    docs, pendencias, planilhas, temDadosLocais, setTemDadosLocais, migrando,
+    totalNotificacoes, docsSemCombustivel, categoriasMap, coresCategorias,
+    criarCategoria, adicionarDespesa, editarDespesa, excluirDespesa, executarMigracao
+  } = dados;
+
+  const grupo = NAV.find((g) => g.abas.some((a) => a.id === aba));
+  const abaAtual = grupo?.abas.find((a) => a.id === aba);
+  const titulo = abaAtual?.rotulo || 'Notificações';
+  const contagem = { despesas: docs.length, pendencias: pendencias.length };
 
   return (
     <div className="app">
@@ -276,55 +98,75 @@ export default function App() {
         <div className="sidebar-brand">
           <div className="sidebar-brand-copy">
             <strong>Controle de Despesas</strong>
-            <span>workspace financeiro</span>
           </div>
         </div>
 
-        <div className="sidebar-section-label">Workspace</div>
         <nav className="tabs" aria-label="Seções">
-          {ABAS.map(({ id, rotulo, Icone }) => (
-            <button
-              key={id}
-              type="button"
-              className={'tab' + (aba === id ? ' tab-ativa' : '')}
-              onClick={() => setAba(id)}
-              aria-current={aba === id ? 'page' : undefined}
-            >
-              <Icone size={16} /> <span>{rotulo}</span>
-              {id === 'despesas' && docs.length > 0 ? <span className="tab-badge">{docs.length}</span> : null}
-              {id === 'pendencias' && pendencias.length > 0 ? <span className="tab-badge">{pendencias.length}</span> : null}
-              {id === 'notificacoes' && totalNotificacoes > 0 ? <span className="tab-badge">{totalNotificacoes}</span> : null}
-            </button>
-          ))}
+          {NAV.map(({ id, rotulo, Icone, abas }) => {
+            const ativo = grupo?.id === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={'tab' + (ativo ? ' tab-ativa' : '')}
+                onClick={() => { if (!ativo) setAba(abas[0].id); }}
+                aria-current={ativo ? 'page' : undefined}
+              >
+                <Icone size={16} aria-hidden="true" /> <span>{rotulo}</span>
+                {id === 'contas' && pendencias.length > 0 ? <span className="tab-badge">{pendencias.length}</span> : null}
+              </button>
+            );
+          })}
         </nav>
-
         <div className="sidebar-spacer" />
-        <div className="sidebar-footer">
-          <div className="sidebar-status"><span className="status-dot" /> Dados sincronizados</div>
-          <button type="button" className="sidebar-logout" onClick={fazerLogout} title="Sair">
-            <LogOut size={15} /> Sair
-          </button>
-        </div>
       </aside>
 
       <div className={'app-shell' + (aba === 'chat' ? ' app-shell-chat' : '')}>
         <header className="cabecalho">
           <div className="page-heading">
-            <span className="page-eyebrow">Controle de Despesas / {abaAtual.rotulo}</span>
-            <h1>{abaAtual.rotulo}</h1>
-            <p className="subtitulo">Boletos, PIX e contas analisados automaticamente, em um lugar só.</p>
+            {grupo && grupo.abas.length > 1 ? <span className="page-eyebrow">{grupo.rotulo}</span> : null}
+            <h1>{titulo}</h1>
+            {grupo && grupo.abas.length > 1 ? (
+              <div className="subtabs" role="tablist" aria-label={grupo.rotulo}>
+                {grupo.abas.map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={aba === a.id}
+                    className={'subtab' + (aba === a.id ? ' subtab-ativa' : '')}
+                    onClick={() => setAba(a.id)}
+                  >
+                    {a.rotulo}
+                    {contagem[a.id] > 0 ? <span className="tab-badge">{contagem[a.id]}</span> : null}
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
           <div className="header-meta">
             <button
               type="button"
-              className="tema-toggle"
+              className={'header-btn' + (aba === 'notificacoes' ? ' header-btn-ativo' : '')}
+              onClick={() => setAba('notificacoes')}
+              aria-label={totalNotificacoes > 0 ? `Notificações, ${totalNotificacoes} pendentes` : 'Notificações'}
+              title="Notificações"
+            >
+              <BellRing size={15} aria-hidden="true" />
+              {totalNotificacoes > 0 ? <span className="header-badge" aria-hidden="true">{totalNotificacoes}</span> : null}
+            </button>
+            <button
+              type="button"
+              className="header-btn"
               onClick={() => setTema((t) => (t === 'dark' ? 'light' : 'dark'))}
-              aria-label="Alternar tema"
+              aria-label={tema === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
               title="Alternar tema"
             >
-              {tema === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+              {tema === 'dark' ? <Sun size={15} aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />}
             </button>
-            <span className="header-dot" /> Operação ativa
+            <button type="button" className="header-btn" onClick={fazerLogout} aria-label="Sair" title="Sair">
+              <LogOut size={15} aria-hidden="true" />
+            </button>
           </div>
         </header>
 
@@ -339,9 +181,7 @@ export default function App() {
         )}
 
         {carregando ? (
-          <div className="carregando-app">
-            <Loader2 size={17} className="girar" /> Carregando seus dados…
-          </div>
+          <main className="conteudo-principal aba"><Carregando /></main>
         ) : (
           <main className="conteudo-principal">
           {aba === 'dashboard' && (
@@ -384,6 +224,7 @@ export default function App() {
           {aba === 'pendencias' && (
             <AbaPendencias
               pendencias={pendencias}
+              docs={docs}
               categorias={categoriasMap}
               cores={coresCategorias}
               onCriarCategoria={criarCategoria}

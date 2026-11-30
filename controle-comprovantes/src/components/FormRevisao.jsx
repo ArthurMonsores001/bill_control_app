@@ -188,7 +188,7 @@ export default function FormRevisao({ inicial, origem, categorias, onCriarCatego
                 key={k}
                 type="button"
                 className={'pill' + (f.perfil === k ? ' pill-ativa' : '')}
-                style={f.perfil === k ? { background: COR_PERFIL[k], borderColor: COR_PERFIL[k], color: '#fff' } : {}}
+                style={f.perfil === k ? { background: COR_PERFIL[k], borderColor: COR_PERFIL[k], color: 'var(--ink-contra)' } : {}}
                 onClick={() => setF((p) => ({ ...p, perfil: k }))}
               >{v}</button>
             ))}
