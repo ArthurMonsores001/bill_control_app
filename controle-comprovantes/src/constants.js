@@ -72,12 +72,18 @@ export const TIPOS_ACEITOS = ['application/pdf', 'image/jpeg', 'image/png', 'ima
 
 /* ============================ limites e tamanhos ============================ */
 
+// anexo salvo junto da despesa
 export const TAMANHO_MAX_IMG_PX = 1200;
 export const QUALIDADE_JPEG = 0.8;
+// imagem enviada para a IA: maior, para o texto do boleto continuar legivel.
+// Ainda fica bem abaixo do limite de corpo das funcoes da Vercel (~4,5 MB).
+export const TAMANHO_ANALISE_PX = 1600;
+export const QUALIDADE_ANALISE = 0.85;
 export const MAX_LINHAS_PLANILHA = 120;
 
+// limites do arquivo original; o que sobe para o servidor ja vai comprimido
 export const LIMITE_PDF_MB = 9;
-export const LIMITE_IMAGEM_MB = 4.5;
+export const LIMITE_IMAGEM_MB = 20;
 export const LIMITE_PLANILHA_MB = 2;
 
 export const TIMEOUT_CONFIRMACAO_MS = 3500;

@@ -29,7 +29,7 @@ beforeAll(async () => {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ password: 'testpass123' })
   });
-  cookie = res.headers.get('set-cookie');
+  cookie = res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
   await db.prepare('INSERT INTO planilhas (id, nome, sheet_id) VALUES (@id, @nome, @sheet_id)')
     .run({ id: planilhaId, nome: 'Teste adicionar', sheet_id: 'sheet-' + planilhaId });
 });

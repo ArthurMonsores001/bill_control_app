@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import initSqlJs from 'sql.js';
 import pg from 'pg';
+import { AsyncLocalStorage } from 'async_hooks';
 import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, unlinkSync, copyFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -10,12 +11,27 @@ const DATABASE_URL = process.env.DATABASE_URL || '';
 
 const isPostgres = DATABASE_URL.startsWith('postgres');
 
+// Na Vercel o disco e efemero: SQLite ali perderia os dados sem avisar.
+if (process.env.VERCEL && !isPostgres) {
+  throw new Error('DATABASE_URL do Postgres e obrigatoria na Vercel (SQLite nao persiste)');
+}
+
 // ─── PostgreSQL ────────────────────────────────────────────────
 
 let pool;
 
+// Tabelas com dado do app. RLS ligado sem policy fecha a API REST publica do
+// Supabase (chave anon); o backend conecta como dono das tabelas e passa.
+const TABELAS = ['despesas', 'categorias', 'planilhas', 'rate_limit'];
+
+function configSsl() {
+  // CA do Supabase (PEM). Com ela o certificado do banco e verificado de verdade.
+  const ca = process.env.DATABASE_SSL_CA;
+  return ca ? { ca: ca.replace(/\\n/g, '\n') } : undefined;
+}
+
 async function initPg() {
-  pool = new pg.Pool({ connectionString: DATABASE_URL, max: 5 });
+  pool = new pg.Pool({ connectionString: DATABASE_URL, max: 5, ssl: configSsl() });
   // test connection
   const client = await pool.connect();
   try {
@@ -72,10 +88,27 @@ async function initPg() {
       );
     `);
     await client.query(`ALTER TABLE despesas ADD COLUMN IF NOT EXISTS origem_planilha TEXT`);
+    // Contadores do rate limit. Em serverless cada instancia tem memoria propria,
+    // entao o limite de tentativas de login precisa morar no banco.
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS rate_limit (
+        chave     TEXT PRIMARY KEY,
+        contador  INTEGER NOT NULL,
+        expira_em TIMESTAMPTZ NOT NULL
+      );
+    `);
+    for (const t of TABELAS) {
+      await client.query(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`);
+    }
   } finally {
     client.release();
   }
 }
+
+// Client da transacao em andamento, por cadeia assincrona. Cada requisicao ve
+// so a propria transacao: outra requisicao simultanea continua no pool.
+const txAtual = new AsyncLocalStorage();
+const conexao = () => txAtual.getStore() || pool;
 
 function pgPrepare(sql) {
   // converte placeholders @nome / ? para $1, $2, ... guardando os nomes na
@@ -94,12 +127,14 @@ function pgPrepare(sql) {
     async run(...args) {
       return pgRun(mapped, bind(args));
     },
+    // A conexao e escolhida na execucao, nao no prepare: statement criado antes
+    // de db.transaction() tambem roda dentro dela.
     async get(...args) {
-      const result = await pool.query(mapped + ' LIMIT 1', bind(args));
+      const result = await conexao().query(mapped + ' LIMIT 1', bind(args));
       return result.rows[0];
     },
     async all(...args) {
-      const result = await pool.query(mapped, bind(args));
+      const result = await conexao().query(mapped, bind(args));
       return result.rows;
     },
     // compat: synchronous run for transaction support
@@ -125,7 +160,7 @@ function paramsToArray(args, nomes = []) {
 }
 
 async function pgRun(sql, values) {
-  const result = await pool.query(sql, values);
+  const result = await conexao().query(sql, values);
   return {
     changes: result.rowCount || 0,
     lastInsertRowid: null
@@ -137,56 +172,44 @@ const pgWrapper = {
     return pgPrepare(sql);
   },
   exec(sql) {
-    return pool.query(sql);
+    return conexao().query(sql);
   },
-  transaction(fn) {
-    return (async () => {
-      const client = await pool.connect();
-      try {
-        await client.query('BEGIN');
-        // reaproveita pgPrepare (mesma conversao de placeholder e ligacao por
-        // nome), so trocando o pool pelo client da transacao
-        const txPrepare = (sql) => {
-          const stmt = pgPrepare(sql);
-          return {
-            run: (...args) => client.query(stmt._sql, stmt._paramsBinder(args)),
-            get: async (...args) => (await client.query(stmt._sql + ' LIMIT 1', stmt._paramsBinder(args))).rows[0],
-            all: async (...args) => (await client.query(stmt._sql, stmt._paramsBinder(args))).rows,
-            _sql: stmt._sql,
-            _paramsBinder: stmt._paramsBinder
-          };
-        };
-        // override wrapper temporarily
-        const origPrepare = pgWrapper.prepare;
-        pgWrapper.prepare = txPrepare;
-        try {
-          await fn();
-        } finally {
-          pgWrapper.prepare = origPrepare;
-        }
-        await client.query('COMMIT');
-      } catch (e) {
-        await client.query('ROLLBACK');
-        throw e;
-      } finally {
-        client.release();
-      }
-    })();
+  async transaction(fn) {
+    // transacao aninhada reaproveita a de fora
+    if (txAtual.getStore()) return fn();
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await txAtual.run(client, fn);
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
+    } finally {
+      client.release();
+    }
   }
 };
 
-// ─── SQLite ────────────────────────────────────────────────────
+/** Consulta crua no Postgres (para quem precisa de RETURNING, ex.: rate limit). */
+async function pgQuery(text, values) {
+  return conexao().query(text, values);
+}
 
-mkdirSync(join(__dirname, 'data'), { recursive: true });
-mkdirSync(join(__dirname, 'uploads'), { recursive: true });
-mkdirSync(join(__dirname, 'backups'), { recursive: true });
+// ─── SQLite ────────────────────────────────────────────────────
+// So inicializa sem Postgres: criar pasta em disco quebraria na Vercel.
 
 const DB_PATH = join(__dirname, 'data/db.sqlite');
 const BACKUPS_DIR = join(__dirname, 'backups');
 
+let sqliteDb;
+
+async function initSqlite() {
+mkdirSync(join(__dirname, 'data'), { recursive: true });
+mkdirSync(BACKUPS_DIR, { recursive: true });
+
 const SQL = await initSqlJs();
 
-let sqliteDb;
 if (existsSync(DB_PATH)) {
   const buffer = readFileSync(DB_PATH);
   sqliteDb = new SQL.Database(buffer);
@@ -251,6 +274,7 @@ sqliteDb.run(`
       sincronizado_em TEXT
     );
   `);
+}
 }
 
 let lastBackupDate = '';
@@ -353,11 +377,16 @@ const sqliteWrapper = {
     sqliteDb.run(sql);
     if (!_inTransaction) salvar();
   },
-  transaction(fn) {
+  // Aguarda o callback: sem isso, com callback async o COMMIT saia antes dos
+  // inserts seguintes e o ROLLBACK nao desfazia nada.
+  // ponytail: conexao unica, outra requisicao durante o await cai na mesma
+  // transacao. Aceitavel no SQLite local; producao usa Postgres.
+  async transaction(fn) {
+    if (_inTransaction) return fn();
     _inTransaction = true;
     sqliteDb.run('BEGIN');
     try {
-      fn();
+      await fn();
       sqliteDb.run('COMMIT');
       _inTransaction = false;
       salvar();
@@ -379,10 +408,11 @@ if (isPostgres) {
   await initPg();
   console.log('[db] connected to PostgreSQL');
 } else {
+  await initSqlite();
   console.log('[db] using SQLite');
 }
 
 export default db;
 // pgPrepare e exportado para teste: _sql e _paramsBinder nao tocam no pool,
 // entao da para cobrir a conversao de placeholder e a ligacao sem um Postgres.
-export { backup, pgPrepare };
+export { backup, pgPrepare, pgQuery, isPostgres };

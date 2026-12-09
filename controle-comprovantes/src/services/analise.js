@@ -1,8 +1,8 @@
 import * as XLSX from 'xlsx';
 import { chamarGroqChat, chamarGroqAudio, normalizarValor } from './groqClient.js';
-import { CATEGORIAS, FORMAS, TIPOS_DOC, PERFIS, MAX_LINHAS_PLANILHA } from '../constants.js';
+import { CATEGORIAS, FORMAS, TIPOS_DOC, PERFIS, MAX_LINHAS_PLANILHA, TAMANHO_ANALISE_PX, QUALIDADE_ANALISE } from '../constants.js';
 import { todayIso, lerBase64 } from '../utils/formatters.js';
-import { pdfParaBase64 } from '../utils/imagens.js';
+import { pdfParaBase64, comprimirImagem } from '../utils/imagens.js';
 import { PROMPT_ANALISE, PROMPT_PLANILHA, PROMPT_CHAT } from '../prompts.js';
 
 export function normalizarResultado(r) {
@@ -44,13 +44,19 @@ export function normalizarResultado(r) {
 }
 
 export async function analisarArquivo(file) {
-  let base64, mimeType;
+  // Foto de celular passa fácil de 5 MB e estoura o limite de corpo da API.
+  // Reduz para JPEG antes de enviar; se o navegador não decodificar o formato,
+  // manda o original e o servidor decide.
+  let base64, mimeType = 'image/jpeg';
   if (file.type === 'application/pdf') {
     base64 = await pdfParaBase64(file);
-    mimeType = 'image/png';
   } else {
-    base64 = await lerBase64(file);
-    mimeType = file.type;
+    try {
+      base64 = await lerBase64(await comprimirImagem(file, TAMANHO_ANALISE_PX, QUALIDADE_ANALISE));
+    } catch {
+      base64 = await lerBase64(file);
+      mimeType = file.type;
+    }
   }
 
   let texto;

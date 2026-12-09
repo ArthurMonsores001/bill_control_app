@@ -1,4 +1,4 @@
-import { TAMANHO_MAX_IMG_PX, QUALIDADE_JPEG, IDB_NOME } from '../constants.js';
+import { TAMANHO_MAX_IMG_PX, QUALIDADE_JPEG, QUALIDADE_ANALISE, IDB_NOME } from '../constants.js';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfjsWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl;
@@ -29,7 +29,7 @@ export const excluirImagem = (id) => txImagem('readwrite', (st) => st.delete(id)
 
 /* ===================== compressão ===================== */
 
-export async function comprimirImagem(arquivo) {
+export async function comprimirImagem(arquivo, maxPx = TAMANHO_MAX_IMG_PX, qualidade = QUALIDADE_JPEG) {
   const url = URL.createObjectURL(arquivo);
   try {
     const img = await new Promise((resolve, reject) => {
@@ -38,12 +38,12 @@ export async function comprimirImagem(arquivo) {
       i.onerror = () => reject(new Error('imagem inválida'));
       i.src = url;
     });
-    const escala = Math.min(1, TAMANHO_MAX_IMG_PX / Math.max(img.width, img.height));
+    const escala = Math.min(1, maxPx / Math.max(img.width, img.height));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(img.width * escala));
     canvas.height = Math.max(1, Math.round(img.height * escala));
     canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', QUALIDADE_JPEG));
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', qualidade));
     if (!blob) throw new Error('falha ao comprimir');
     return blob;
   } finally {
@@ -53,6 +53,7 @@ export async function comprimirImagem(arquivo) {
 
 /* ===================== pdf para base64 ===================== */
 
+/** Primeira pagina do PDF como JPEG em base64 (PNG passaria fácil de 4 MB). */
 export async function pdfParaBase64(file) {
   const buffer = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
@@ -62,5 +63,5 @@ export async function pdfParaBase64(file) {
   canvas.width = viewport.width;
   canvas.height = viewport.height;
   await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
-  return canvas.toDataURL('image/png').split(',')[1];
+  return canvas.toDataURL('image/jpeg', QUALIDADE_ANALISE).split(',')[1];
 }

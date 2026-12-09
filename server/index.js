@@ -1,14 +1,15 @@
 import 'dotenv/config';
 import express from 'express';
-import session from 'express-session';
+import cookieSession from 'cookie-session';
 import crypto from 'crypto';
 import rateLimit from 'express-rate-limit';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
-import db, { backup } from './db.js';
+import db, { backup, isPostgres } from './db.js';
 import multer from 'multer';
-import { existsSync, unlinkSync, renameSync } from 'fs';
 import { randomUUID } from 'crypto';
+import { PgStore, limparRateLimitVencido } from './rateLimitStore.js';
+import { salvarImagem, localizarImagem, apagarImagens, idValido } from './imagens.js';
 import { lerAbas, configurado, limparId, atualizarCelula, gravarLinha } from './sheets.js';
 import {
   parsearPlanilha, calcularDiff, acharDuplicatasInternas, PADROES,
@@ -19,56 +20,47 @@ import { julgarSuspeitas } from './sheetsIA.js';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
 
-const UPLOADS = join(__dirname, 'uploads');
-const upload = multer({ dest: UPLOADS, limits: { fileSize: 10 * 1024 * 1024 } });
+// Em memoria e passado para salvarImagem: gravar em disco quebraria na Vercel.
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => cb(null, /^image\//.test(file.mimetype))
+});
 
 app.set('trust proxy', 1);
 
-app.use(session({
-  secret: process.env.SESSION_SECRET || 'dev-secret-change-me',
-  resave: false,
-  saveUninitialized: false,
-  cookie: {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict',
-    maxAge: 8 * 60 * 60 * 1000
-  }
+const producao = process.env.NODE_ENV === 'production';
+if (producao && !process.env.SESSION_SECRET) {
+  throw new Error('SESSION_SECRET e obrigatorio em producao');
+}
+
+// Sessao num cookie assinado (sem store no servidor): sobrevive a restart e
+// funciona em serverless. O cookie so guarda { authenticated: true }.
+// sameSite 'lax': o app instalado abre por link e 'strict' perderia a sessao.
+app.use(cookieSession({
+  name: 'sessao',
+  keys: [process.env.SESSION_SECRET || 'dev-secret-change-me'],
+  httpOnly: true,
+  secure: producao,
+  sameSite: 'lax',
+  maxAge: 30 * 24 * 60 * 60 * 1000
 }));
 
 // ==================== rate limiting ====================
 
-const limiterGeral = rateLimit({
+// Com Postgres o contador fica no banco (vale entre instancias serverless).
+const criarLimiter = (prefixo, max, error) => rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 200,
+  max,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: 'Muitas requisições. Tente novamente mais tarde.' }
+  message: { error },
+  ...(isPostgres ? { store: new PgStore(prefixo) } : {})
 });
 
-const limiterLogin = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 10,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: 'Muitas tentativas de login. Tente novamente mais tarde.' }
-});
-
-const limiterGroq = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 30,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: 'Muitas análises em pouco tempo. Aguarde alguns minutos.' }
-});
-
-const limiterAuthCheck = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 2000,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: 'Muitas requisições. Tente novamente mais tarde.' }
-});
+const limiterGeral = criarLimiter('geral', 200, 'Muitas requisições. Tente novamente mais tarde.');
+const limiterLogin = criarLimiter('login', 10, 'Muitas tentativas de login. Tente novamente mais tarde.');
+const limiterGroq = criarLimiter('groq', 30, 'Muitas análises em pouco tempo. Aguarde alguns minutos.');
 
 app.use('/api', limiterGeral);
 
@@ -85,14 +77,18 @@ const hashStr = (s) => crypto.createHash('sha256').update(s).digest();
  * so o poder de inserir despesa, nunca de apagar ou logar no app inteiro.
  * Sem NFCE_IMPORT_TOKEN configurado, a rota fica trancada (nao abre sem senha).
  */
-function requireImportToken(req, res, next) {
-  const esperado = String(process.env.NFCE_IMPORT_TOKEN ?? '');
+const exigirToken = (variavel) => (req, res, next) => {
+  const esperado = String(process.env[variavel] ?? '');
   const recebido = String(req.get('authorization')?.replace(/^Bearer\s+/i, '') ?? '');
   if (!esperado || !crypto.timingSafeEqual(hashStr(recebido), hashStr(esperado))) {
     return res.status(401).json({ error: 'Não autorizado' });
   }
   next();
-}
+};
+
+const requireImportToken = exigirToken('NFCE_IMPORT_TOKEN');
+// A Vercel manda `Authorization: Bearer <CRON_SECRET>` nas chamadas do cron.
+const requireCronSecret = exigirToken('CRON_SECRET');
 
 app.post('/api/login', limiterLogin, express.json(), (req, res) => {
   const provided = String(req.body?.password ?? '');
@@ -104,7 +100,8 @@ app.post('/api/login', limiterLogin, express.json(), (req, res) => {
 });
 
 app.post('/api/logout', (req, res) => {
-  req.session.destroy(() => res.json({ ok: true }));
+  req.session = null;
+  res.json({ ok: true });
 });
 
 app.get('/api/auth-check', requireAuth, (_req, res) => {
@@ -234,7 +231,7 @@ app.delete('/api/despesas/:id', requireAuth, async (req, res) => {
   try {
     const { id } = req.params;
     await db.prepare('DELETE FROM despesas WHERE id=?').run(id);
-    try { unlinkSync(join(UPLOADS, id + '.jpg')); } catch {}
+    await apagarImagens([id]);
     res.json({ ok: true });
   } catch (e) {
     console.error('DELETE /api/despesas error:', e);
@@ -299,18 +296,33 @@ app.post('/api/despesas/importar-nfce', requireImportToken, express.json({ limit
 
 // ==================== imagens ====================
 
-app.get('/api/despesas/:id/imagem', requireAuth, (req, res) => {
-  const imgPath = join(UPLOADS, req.params.id + '.jpg');
-  if (!existsSync(imgPath)) return res.status(404).json({ error: 'Imagem não encontrada' });
-  res.sendFile(imgPath);
+app.get('/api/despesas/:id/imagem', requireAuth, async (req, res) => {
+  if (!idValido(req.params.id)) return res.status(400).json({ error: 'Id inválido' });
+  try {
+    const img = await localizarImagem(req.params.id);
+    if (!img) return res.status(404).json({ error: 'Imagem não encontrada' });
+    if (img.url) {
+      res.set('Cache-Control', 'no-store');
+      return res.redirect(302, img.url);
+    }
+    res.sendFile(img.arquivo);
+  } catch (e) {
+    console.error('GET imagem:', e);
+    res.status(502).json({ error: 'Erro ao buscar imagem' });
+  }
 });
 
 app.post('/api/despesas/:id/imagem', requireAuth, upload.single('imagem'), async (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'Nenhum arquivo enviado' });
-  const dest = join(UPLOADS, req.params.id + '.jpg');
-  renameSync(req.file.path, dest);
-  await db.prepare('UPDATE despesas SET tem_imagem=1 WHERE id=?').run(req.params.id);
-  res.json({ ok: true });
+  if (!idValido(req.params.id)) return res.status(400).json({ error: 'Id inválido' });
+  if (!req.file) return res.status(400).json({ error: 'Nenhuma imagem enviada' });
+  try {
+    await salvarImagem(req.params.id, req.file.buffer);
+    await db.prepare('UPDATE despesas SET tem_imagem=1 WHERE id=?').run(req.params.id);
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('POST imagem:', e);
+    res.status(502).json({ error: 'Erro ao salvar imagem' });
+  }
 });
 
 // ==================== categorias ====================
@@ -529,9 +541,7 @@ app.delete('/api/planilhas/:id/despesas', requireAuth, async (req, res) => {
   try {
     const alvo = await db.prepare('SELECT id FROM despesas WHERE origem_planilha=?').all(req.params.id);
     await db.prepare('DELETE FROM despesas WHERE origem_planilha=?').run(req.params.id);
-    for (const d of alvo || []) {
-      try { unlinkSync(join(UPLOADS, d.id + '.jpg')); } catch {}
-    }
+    await apagarImagens((alvo || []).map((d) => d.id));
     res.json({ ok: true, removidas: (alvo || []).length });
   } catch (e) {
     console.error('excluir despesas da planilha:', e);
@@ -706,8 +716,6 @@ app.post('/api/sheets/:id/analisar', requireAuth, limiterGroq, async (req, res) 
  */
 async function aplicarDiff(planilha, diff, { comRemocoes, padroes = {}, porLinha = {} } = {}) {
   await db.transaction(async () => {
-    // preparados DENTRO da transacao: statement criado antes pega o pool e
-    // nao o client transacional
     const inserir = db.prepare(`
       INSERT INTO despesas (id, data, descricao, beneficiario, valor, status, parcela,
         origem, origem_chave, origem_planilha, categoria, perfil, forma_pagamento, confianca, tipo_documento, tem_imagem, atualizado_em)
@@ -749,12 +757,11 @@ async function aplicarDiff(planilha, diff, { comRemocoes, padroes = {}, porLinha
       });
     }
     if (comRemocoes) {
-      for (const r of diff.removidas) {
-        await remover.run(r.id);
-        try { unlinkSync(join(UPLOADS, r.id + '.jpg')); } catch {}
-      }
+      for (const r of diff.removidas) await remover.run(r.id);
     }
   });
+  // so depois do COMMIT: rollback nao traria a imagem de volta
+  if (comRemocoes) await apagarImagens(diff.removidas.map((r) => r.id));
 }
 
 app.post('/api/sheets/:id/sync', requireAuth, express.json(), async (req, res) => {
@@ -824,11 +831,10 @@ app.delete('/api/duplicatas', requireAuth, express.json(), async (req, res) => {
   try {
     await db.transaction(async () => {
       const remover = db.prepare('DELETE FROM despesas WHERE id=?');
-      for (const id of ids) {
-        await remover.run(id);
-        try { unlinkSync(join(UPLOADS, id + '.jpg')); } catch {}
-      }
+      for (const id of ids) await remover.run(id);
     });
+    // so depois do COMMIT: rollback nao traria a imagem de volta
+    await apagarImagens(ids);
     res.json({ ok: true, removidas: ids.length });
   } catch (e) {
     console.error('excluir duplicatas:', e);
@@ -836,11 +842,26 @@ app.delete('/api/duplicatas', requireAuth, express.json(), async (req, res) => {
   }
 });
 
-const DIST = join(__dirname, '../controle-comprovantes/dist');
-app.use(express.static(DIST));
-app.get('*', (_req, res) => res.sendFile(join(DIST, 'index.html')));
+/** Sync diario das planilhas, chamado pelo cron da Vercel (no lugar do setInterval). */
+app.get('/api/cron/sync-planilhas', requireCronSecret, async (_req, res) => {
+  try {
+    if (isPostgres) await limparRateLimitVencido();
+    const resultados = configurado() ? await sincronizarTodasPlanilhas() : [];
+    res.json({ ok: true, resultados });
+  } catch (e) {
+    console.error('[cron] erro:', e);
+    res.status(500).json({ error: 'Falha no sync automatico' });
+  }
+});
 
-if (process.env.NODE_ENV !== 'test') {
+// Na Vercel quem serve o front e a CDN; a funcao so recebe /api.
+if (!process.env.VERCEL) {
+  const DIST = join(__dirname, '../controle-comprovantes/dist');
+  app.use(express.static(DIST));
+  app.get('*', (_req, res) => res.sendFile(join(DIST, 'index.html')));
+}
+
+if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL) {
   const PORT = process.env.PORT || 3000;
   app.listen(PORT, () => {
     console.log(`[bill-control] running on :${PORT}`);

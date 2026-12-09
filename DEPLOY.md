@@ -1,6 +1,65 @@
-# VPS Deployment (Hostinger Ubuntu)
+# Deploy
 
-## Opção 1: Docker (recomendado)
+## Opção 1: Vercel + Supabase (recomendado)
+
+Front e API na Vercel, no mesmo domínio. Banco e imagens no Supabase. HTTPS
+vem pronto, então o app instala no celular como PWA.
+
+### 1. Supabase
+
+1. Crie um projeto.
+2. **Banco:** em *Connect*, copie a string do **pooler em modo transaction**
+   (porta 6543). Ela vira `DATABASE_URL`.
+3. **TLS:** em *Database Settings*, ligue *Enforce SSL* e baixe o certificado.
+   O conteúdo do `.crt` vira `DATABASE_SSL_CA`. Não coloque `sslmode` na URL.
+4. **Imagens:** em *Storage*, crie o bucket `comprovantes` como **privado**.
+5. Em *Project Settings > API*, copie a URL do projeto (`SUPABASE_URL`) e a
+   `service_role` key (`SUPABASE_SERVICE_ROLE_KEY`). Essa chave ignora RLS:
+   só no painel da Vercel, nunca no front nem no repositório.
+
+As tabelas são criadas pelo app na primeira requisição, já com RLS ligado.
+
+### 2. Vercel
+
+1. Importe o repositório. O `vercel.json` já define build, rotas e cron.
+2. Em *Environment Variables*, cadastre:
+   `DATABASE_URL`, `DATABASE_SSL_CA`, `SESSION_SECRET` (`openssl rand -hex 32`),
+   `LOGIN_PASSWORD`, `GROQ_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
+   `CRON_SECRET` (`openssl rand -hex 32`), `GOOGLE_SHEETS_CREDENCIAL`,
+   `NFCE_IMPORT_TOKEN`, `NODE_ENV=production`.
+3. Faça o deploy e abra a URL. Faça login uma vez para o app criar as tabelas.
+
+### 3. Migrar os dados da VPS
+
+Na VPS, exporte só os dados (as tabelas já existem no Supabase):
+
+```bash
+docker compose exec -T db pg_dump -U billcontrol --data-only \
+  --table=despesas --table=categorias --table=planilhas billcontrol > dados.sql
+psql "<DATABASE_URL do Supabase>" -f dados.sql
+```
+
+Imagens dos comprovantes (rode onde estiver a pasta `uploads`):
+
+```bash
+cd server
+SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node migrar-imagens.js ./uploads
+```
+
+### Limites conhecidos
+
+- A função tem `maxDuration` de 60 s. Documento muito grande pode estourar o
+  tempo da IA.
+- O corpo da requisição na Vercel vai até ~4,5 MB. O front já comprime imagens
+  antes de enviar.
+- O cron roda 1 vez por dia (09:00 UTC).
+- Sair do app apaga o cookie no navegador, mas um cookie copiado antes continua
+  válido até expirar (30 dias). Para derrubar todas as sessões, troque o
+  `SESSION_SECRET`.
+
+---
+
+## Opção 2: VPS com Docker
 
 ```bash
 cd /opt
@@ -23,7 +82,7 @@ Atualizar: `git pull && docker compose up -d --build`
 
 ---
 
-## Opção 2: Manual (PM2 + Node)
+## Opção 3: VPS manual (PM2 + Node)
 
 ### Prerequisites
 

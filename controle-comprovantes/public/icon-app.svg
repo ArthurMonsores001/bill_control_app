@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Icone do app instalado: fundo solido e simbolo dentro da area segura (80%) -->
+  <rect width="512" height="512" fill="#16181D"/>
+  <mask id="corte">
+    <rect width="512" height="512" fill="#fff"/>
+    <line x1="-30" y1="445" x2="440" y2="170" stroke="#000" stroke-width="62"/>
+  </mask>
+  <g transform="translate(112 112) scale(0.5625)">
+    <g fill="#F8F8FF" stroke="#F8F8FF" mask="url(#corte)">
+      <rect x="26"  y="228" width="82" height="230"/>
+      <rect x="157" y="148" width="81" height="310"/>
+      <rect x="291" y="52"  width="81" height="406"/>
+    </g>
+    <g fill="#F8F8FF" stroke="#F8F8FF">
+      <line x1="-30" y1="445" x2="440" y2="170" stroke-width="32"/>
+      <polygon points="507,131 474,229 406,111"/>
+    </g>
+  </g>
+</svg>
