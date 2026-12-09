@@ -6,17 +6,18 @@ export const IDB_NOME = 'comprovantes-imagens-v1';
 
 /* ============================ cores ============================ */
 
+/* Resolvem pelos tokens --c-* de app.css, entao acompanham o tema claro/escuro.
+   PALETA_CATS abaixo continua hex porque e gravado no banco por categoria. */
 export const COR = {
-  pix: '#0E9888',
-  cartao: '#5B5BD6',
-  boleto: '#B07D10',
-  debito: '#64748B',
-  dinheiro: '#4D7C0F',
-  desconhecido: '#98A2B3',
-  mensal: '#175CD3',
-  pontual: '#667085',
-  imposto: '#B42318',
-  ink: '#16181D'
+  pix: 'var(--c-pix)',
+  cartao: 'var(--c-cartao)',
+  boleto: 'var(--c-boleto)',
+  debito: 'var(--c-debito)',
+  dinheiro: 'var(--c-dinheiro)',
+  desconhecido: 'var(--c-desconhecido)',
+  mensal: 'var(--c-mensal)',
+  pontual: 'var(--c-pontual)',
+  imposto: 'var(--c-imposto)'
 };
 
 export const PALETA_CATS = ['#9333EA', '#C2410C', '#0E7490', '#BE185D', '#7C3AED', '#A16207'];
@@ -29,9 +30,9 @@ export const CINZA_GRAFICO = [
 ];
 
 export const COR_PERFIL = {
-  empresa: '#0E7490',
-  pessoal: '#7C3AED',
-  casa: '#C2410C'
+  empresa: 'var(--c-empresa)',
+  pessoal: 'var(--c-pessoal)',
+  casa: 'var(--c-casa)'
 };
 
 /* ============================ mapeamentos ============================ */
@@ -88,12 +89,3 @@ export const ehPlanilha = (file) => {
   const nome = ((file && file.name) || '').toLowerCase();
   return nome.endsWith('.csv') || nome.endsWith('.xlsx') || nome.endsWith('.xls');
 };
-
-const ABAS_PADRAO = [
-  { id: 'dashboard', rotulo: 'Dashboard' },
-  { id: 'adicionar', rotulo: 'Adicionar' },
-  { id: 'chat', rotulo: 'Chat' },
-  { id: 'despesas', rotulo: 'Despesas' }
-];
-
-export default ABAS_PADRAO;

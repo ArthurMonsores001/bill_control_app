@@ -24,7 +24,7 @@ export default function FormNovaConta({ inicial = {}, planilhas, planilhaId, onS
 
   const salvar = async () => {
     const valor = parseValorParaFloat(f.valor);
-    if (!f.planilha) return setErro('Nenhuma planilha ligada. Ligue uma na aba Pendências.');
+    if (!f.planilha) return setErro('Nenhuma planilha ligada. Ligue uma em Contas > Pendências.');
     if (!f.beneficiario.trim()) return setErro('Informe a loja.');
     if (isNaN(valor) || valor <= 0) return setErro('Informe um valor maior que zero.');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(f.data)) return setErro('Informe um vencimento válido.');

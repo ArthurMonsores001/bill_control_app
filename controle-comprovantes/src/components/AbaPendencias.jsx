@@ -69,7 +69,7 @@ function FormNovaPlanilha({ categorias, onCriada, onCancelar }) {
   );
 }
 
-export default function AbaPendencias({ pendencias, categorias, cores, onCriarCategoria, onEditar, onSincronizado, avisar }) {
+export default function AbaPendencias({ pendencias, docs = [], categorias, cores, onCriarCategoria, onEditar, onSincronizado, avisar }) {
   const [estado, setEstado] = useState({ carregando: true, configurado: false, planilhas: [] });
   const [ativa, setAtiva] = useState(null);
   const [criando, setCriando] = useState(false);
@@ -101,29 +101,38 @@ export default function AbaPendencias({ pendencias, categorias, cores, onCriarCa
       : daPlanilha.filter((d) => d.categoria === fCategoria);
   }, [pendencias, ativa, estado.planilhas.length, fCategoria]);
 
+  // Planilha so de contas pagas (ex.: pagamento ja feito, nota fiscal): sem
+  // pendencia, o painel mostra as pagas no mesmo formato em vez de "Nada em aberto".
+  const pagasDoEscopo = useMemo(() => {
+    if (!ativa) return [];
+    return docs.filter((d) => d.origem_planilha === ativa && (fCategoria === 'todos' || d.categoria === fCategoria));
+  }, [docs, ativa, fCategoria]);
+  const modoPago = doEscopo.length === 0 && pagasDoEscopo.length > 0;
+  const lista = modoPago ? pagasDoEscopo : doEscopo;
+
   const ag = useMemo(() => {
     const hoje = todayIso();
     const mesAtual = monthKey(hoje);
-    const vencidas = doEscopo.filter((d) => d.data && d.data < hoje);
-    const doMes = doEscopo.filter((d) => monthKey(d.data) === mesAtual);
+    const vencidas = lista.filter((d) => d.data && d.data < hoje);
+    const doMes = lista.filter((d) => monthKey(d.data) === mesAtual);
 
     const porMes = {};
-    for (const d of doEscopo) {
+    for (const d of lista) {
       const k = monthKey(d.data);
       if (k) porMes[k] = (porMes[k] || 0) + (d.valor || 0);
     }
 
     return {
-      total: doEscopo.reduce((s, d) => s + (d.valor || 0), 0),
+      total: lista.reduce((s, d) => s + (d.valor || 0), 0),
       vencido: vencidas.reduce((s, d) => s + (d.valor || 0), 0),
       qtdVencidas: vencidas.length,
       totalMes: doMes.reduce((s, d) => s + (d.valor || 0), 0),
       qtdMes: doMes.length,
       serie: Object.keys(porMes).sort().map((k) => ({ mes: monthLabel(k), total: Math.round(porMes[k] * 100) / 100 })),
-      ordenadas: doEscopo.slice().sort((a, b) => (a.data || '').localeCompare(b.data || '')),
+      ordenadas: lista.slice().sort((a, b) => (a.data || '').localeCompare(b.data || '') * (modoPago ? -1 : 1)),
       hoje
     };
-  }, [doEscopo]);
+  }, [lista, modoPago]);
 
   const aposMudanca = () => { carregar(); onSincronizado(); };
 
@@ -157,7 +166,8 @@ export default function AbaPendencias({ pendencias, categorias, cores, onCriarCa
             >
               {p.nome}
               <span className="ml-1 opacity-70">
-                {pendencias.filter((d) => d.origem_planilha === p.id).length}
+                {pendencias.filter((d) => d.origem_planilha === p.id).length ||
+                  docs.filter((d) => d.origem_planilha === p.id).length}
               </span>
             </button>
           ))}
@@ -213,7 +223,7 @@ export default function AbaPendencias({ pendencias, categorias, cores, onCriarCa
         />
       )}
 
-      {doEscopo.length === 0 ? (
+      {lista.length === 0 ? (
         <div className="card vazio">
           <CalendarClock size={26} strokeWidth={1.6} />
           <p className="vazio-titulo">Nada em aberto</p>
@@ -224,16 +234,21 @@ export default function AbaPendencias({ pendencias, categorias, cores, onCriarCa
       ) : (
         <>
           <div className="grade-stats">
-            <StatCard rotulo="Total a pagar" valor={brl(ag.total)} detalhe={`${doEscopo.length} contas`} />
-            <StatCard rotulo="Vence este mês" valor={brl(ag.totalMes)}
+            <StatCard rotulo={modoPago ? 'Total pago' : 'Total a pagar'} valor={brl(ag.total)} detalhe={`${lista.length} contas`} />
+            <StatCard rotulo={modoPago ? 'Pago este mês' : 'Vence este mês'} valor={brl(ag.totalMes)}
               detalhe={ag.qtdMes === 1 ? '1 conta' : `${ag.qtdMes} contas`} />
-            <StatCard rotulo="Vencido" valor={brl(ag.vencido)}
-              detalhe={ag.qtdVencidas === 1 ? '1 conta atrasada' : `${ag.qtdVencidas} contas atrasadas`} />
+            {modoPago ? (
+              <StatCard rotulo="Média por mês" valor={brl(ag.serie.length ? ag.total / ag.serie.length : 0)}
+                detalhe={ag.serie.length === 1 ? '1 mês' : `${ag.serie.length} meses`} />
+            ) : (
+              <StatCard rotulo="Vencido" valor={brl(ag.vencido)}
+                detalhe={ag.qtdVencidas === 1 ? '1 conta atrasada' : `${ag.qtdVencidas} contas atrasadas`} />
+            )}
           </div>
 
           {ag.serie.length > 0 && (
             <div className="card grafico">
-              <h3>A pagar por mês</h3>
+              <h3>{modoPago ? 'Pago por mês' : 'A pagar por mês'}</h3>
               <ChartContainer config={configGrafico} className="aspect-auto h-[220px] w-full">
                 <BarChart data={ag.serie} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                   <CartesianGrid vertical={false} />
@@ -244,7 +259,7 @@ export default function AbaPendencias({ pendencias, categorias, cores, onCriarCa
                     content={
                       <ChartTooltipContent hideIndicator formatter={(v) => (
                         <div className="flex flex-1 items-center justify-between gap-3">
-                          <span className="text-muted-foreground">A pagar</span>
+                          <span className="text-muted-foreground">{modoPago ? 'Pago' : 'A pagar'}</span>
                           <span className="mono font-medium">{brl(v)}</span>
                         </div>
                       )} />
@@ -257,8 +272,15 @@ export default function AbaPendencias({ pendencias, categorias, cores, onCriarCa
           )}
 
           <div className="card flex flex-col gap-1.5">
-            <h3>Próximos vencimentos</h3>
-            {ag.ordenadas.map((d) => (
+            <h3>{modoPago ? 'Pagamentos' : 'Próximos vencimentos'}</h3>
+            {ag.ordenadas.map((d) => modoPago ? (
+              <div key={d.id} className="flex items-center gap-3 py-1.5 text-sm">
+                <span className="mono text-xs text-muted-foreground">{dataBr(d.data)}</span>
+                <span className="flex-1 truncate">{d.beneficiario || d.descricao || planilhaAtiva?.nome}</span>
+                {d.parcela && <span className="text-xs text-muted-foreground">{d.parcela}</span>}
+                <span className="mono font-medium">{brl(d.valor)}</span>
+              </div>
+            ) : (
               <LinhaPendencia
                 key={d.id}
                 d={d}
