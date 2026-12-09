@@ -141,8 +141,8 @@ export default function AbaAdicionar({ onNovaDespesa, avisar, categorias, onCria
           imagemBlob = await comprimirImagem(item.file);
         } else if (item.tipoArquivo === 'application/pdf') {
           const b64 = await pdfParaBase64(item.file);
-          const png = await (await fetch('data:image/png;base64,' + b64)).blob();
-          imagemBlob = await comprimirImagem(png);
+          const jpg = await (await fetch('data:image/jpeg;base64,' + b64)).blob();
+          imagemBlob = await comprimirImagem(jpg);
         }
       } catch (e) {
         // sem anexo se a conversão falhar; despesa salva mesmo assim

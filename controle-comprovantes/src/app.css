@@ -944,11 +944,17 @@ html.dark select option { background: var(--surface); color: var(--texto); }
   .tab .tab-badge { position: absolute; margin: 0; transform: translate(14px, -12px); }
   .tab { position: relative; }
   .app-shell { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
-  .app-shell .cabecalho { padding: 20px 18px; }
+  /* safe-area-inset-top: no app instalado a barra de status do iPhone fica
+     por cima do conteudo (viewport-fit=cover + black-translucent). */
+  .app-shell .cabecalho { padding: calc(20px + env(safe-area-inset-top)) 18px 20px; }
+  .app-shell-chat .cabecalho { padding-top: calc(14px + env(safe-area-inset-top)); }
   .app-shell .aba { padding: 20px 18px 38px; }
-  .app-shell-chat { height: calc(100dvh - 68px); padding-bottom: 0; }
+  .app-shell-chat { height: calc(100dvh - 68px - env(safe-area-inset-bottom)); padding-bottom: 0; }
   .app-shell-chat .aba-chat { padding: 0 0 10px; }
   .subtabs { display: flex; width: 100%; }
   .subtab { flex: 1; justify-content: center; }
   .migration-banner { flex-wrap: wrap; padding: 10px 18px; }
+  /* iOS da zoom na pagina ao focar campo com fonte menor que 16px */
+  input, select, textarea, .chat-input input { font-size: 16px; }
+  button, .tab, .subtab { -webkit-tap-highlight-color: transparent; }
 }
