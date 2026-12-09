@@ -29,7 +29,7 @@ const upload = multer({
 
 app.set('trust proxy', 1);
 
-const producao = process.env.NODE_ENV === 'production';
+const producao = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
 if (producao && !process.env.SESSION_SECRET) {
   throw new Error('SESSION_SECRET e obrigatorio em producao');
 }
