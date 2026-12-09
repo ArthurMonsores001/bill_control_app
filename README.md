@@ -1,32 +1,34 @@
 # Bill Control
 
-Aplicação web para controle de despesas com extração automática de dados por IA. Você envia um boleto, comprovante ou conta (PDF ou imagem), ou descreve o gasto por texto ou áudio, e o sistema identifica valor, data, beneficiário, forma de pagamento e categoria. Os dados ficam centralizados em um banco PostgreSQL, com dashboard, contas a pagar sincronizadas com o Google Sheets e alertas de vencimento.
+Controle de despesas com leitura automática de documentos por IA. Envie um boleto ou comprovante (PDF ou imagem), ou descreva o gasto por texto ou áudio, e o app extrai valor, data, beneficiário, forma de pagamento e categoria.
 
-## O problema
+## Por que existe
 
-O controle de contas a pagar ficava espalhado entre boletos impressos, e-mails e planilhas. Conferir o que já foi pago, o que vence nos próximos dias e quanto foi gasto no mês tomava horas de organização e confirmação manual de dados. O Bill Control junta tudo em um só lugar: registra o gasto a partir do próprio documento, acompanha as pendências da planilha e avisa o que está perto de vencer.
+Contas a pagar espalhadas entre boletos impressos, e-mails e planilhas tomavam horas de conferência manual. O Bill Control registra o gasto a partir do próprio documento, sincroniza as pendências com o Google Sheets e avisa o que está perto de vencer.
 
 ## Funcionalidades
 
-- **Leitura de documentos com IA:** upload de boletos, comprovantes de PIX, TED e cartão, contas e notas fiscais. A IA extrai os campos, e o usuário revisa antes de salvar.
-- **Registro por texto ou áudio:** um chat aceita frases como "paguei 85 reais de luz ontem no PIX". O áudio é transcrito e convertido em lançamento.
-- **Dashboard:** gasto do mês e do dia, evolução dos últimos 6 meses e distribuição por forma de pagamento e por categoria.
-- **Despesas:** lista com filtros por forma de pagamento, categoria e mês, com exportação para CSV.
-- **Pendências:** sincronização com planilhas do Google Sheets, separando contas em aberto das já pagas, com sincronização automática periódica.
-- **Notificações:** contas agrupadas por urgência (atrasadas, vencendo hoje, amanhã e em 2 dias).
-- **Combustível:** importação automática de notas fiscais (NFC-e) por uma rota protegida por token.
-- **Qualidade dos dados:** detecção de despesas duplicadas e chave de deduplicação por número da nota.
+| Área | O que faz |
+|---|---|
+| **Leitura com IA** | Boletos, PIX, TED, cartão, contas e notas fiscais. A IA extrai os campos e você revisa antes de salvar. |
+| **Chat** | Aceita frases como "paguei 85 reais de luz ontem no PIX", por texto ou áudio. |
+| **Dashboard** | Gasto do dia e do mês, últimos 6 meses, por forma de pagamento e por categoria. |
+| **Despesas** | Lista com filtros por forma de pagamento, categoria e mês. Exporta CSV. |
+| **Pendências** | Contas em aberto e pagas vindas do Google Sheets, com sincronização periódica. |
+| **Notificações** | Atrasadas, vencendo hoje, amanhã e em 2 dias. |
+| **Combustível** | Importação de NFC-e por rota protegida por token. |
+| **Qualidade** | Detecção de duplicadas e deduplicação por número da nota. |
 
 ## Stack
 
 | Camada | Tecnologias |
 |---|---|
 | Front-end | React 18, Vite, Tailwind CSS v4, shadcn/ui, Recharts |
-| Back-end | Node.js, Express, express-session, express-rate-limit |
-| Banco de dados | PostgreSQL (com fallback para SQLite via sql.js) |
-| IA | Groq (modelo gpt-oss-120b para extração, Whisper para transcrição de áudio) |
-| Integrações | Google Sheets API |
-| Infraestrutura | Docker Compose (Nginx, app e banco), deploy em VPS com SSL |
+| Back-end | Node.js, Express |
+| Banco | PostgreSQL (fallback SQLite via sql.js) |
+| IA | Groq: gpt-oss-120b (extração) e Whisper (áudio) |
+| Integração | Google Sheets API |
+| Infra | Docker Compose (Nginx, app, banco) |
 | Testes | Vitest |
 
 ## Arquitetura
@@ -34,47 +36,67 @@ O controle de contas a pagar ficava espalhado entre boletos impressos, e-mails e
 ```
 Navegador (React)
       │
-    Nginx  ──  proxy reverso e SSL
+    Nginx         proxy reverso e SSL
       │
-   Express  ──  API REST, sessão, rate limit, chamadas à IA
+   Express        API REST, sessão, rate limit, IA
       │
-  PostgreSQL ──  despesas, categorias, planilhas
+  PostgreSQL      despesas, categorias, planilhas
       │
- Google Sheets ── sincronização das contas a pagar
+ Google Sheets    contas a pagar
 ```
 
-A chave da IA fica apenas no servidor. O front-end nunca acessa a API da Groq diretamente.
+A chave da IA fica só no servidor. O front-end nunca chama a Groq diretamente.
 
-## Como rodar
+## Começando
 
-Pré-requisitos: Node.js 20+ e Docker.
+**Requisitos:** Node.js 20+ e Docker.
 
 ```bash
 git clone https://github.com/ArthurMonsores001/bill_control_app.git
 cd bill_control_app
+npm --prefix controle-comprovantes install
 
 cp server/.env.example .env
-# preencha GROQ_API_KEY, SESSION_SECRET, LOGIN_PASSWORD e DB_PASSWORD
+```
 
+Edite o `.env` e preencha `GROQ_API_KEY`, `SESSION_SECRET`, `LOGIN_PASSWORD` e `DB_PASSWORD`. Depois:
+
+```bash
 npm run dev
 ```
 
-O comando sobe o banco e a API no Docker e abre o front-end com hot reload em http://localhost:5173.
+O banco e a API sobem no Docker, e o front abre com hot reload em http://localhost:5173.
+
+## Comandos
 
 | Comando | O que faz |
 |---|---|
 | `npm run dev` | Docker (banco e API) e Vite com hot reload |
 | `npm start` | Build completo servido pelo Nginx na porta 80 |
+| `npm run down` | Para os containers |
+| `npm run logs` | Logs da API |
 | `npm --prefix controle-comprovantes test` | Testes do front-end |
 | `npm --prefix server test` | Testes do servidor |
+
+## Estrutura
+
+```
+controle-comprovantes/   front-end (React + Vite)
+server/                  API Express, banco e integração com Sheets
+nginx/                   configuração do proxy e SSL
+scripts/                 utilitários de inicialização
+docker-compose.yml       banco, app e Nginx
+```
+
+## Deploy
 
 Para publicar em uma VPS, veja o [DEPLOY.md](DEPLOY.md).
 
 ## Segurança
 
 - Login com sessão e limite de tentativas.
-- Limite de requisições nas rotas de IA.
-- A rota de importação automática usa um token próprio, que só permite inserir despesas.
+- Rate limit nas rotas de IA.
+- A rota de importação usa token próprio, que só permite inserir despesas.
 - Segredos ficam no `.env`, que não é versionado.
 
 ## Autor
