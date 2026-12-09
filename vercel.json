@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "npm --prefix server ci && npm --prefix controle-comprovantes ci",
+  "installCommand": "npm --prefix server ci && npm --prefix controle-comprovantes ci --include=dev",
   "buildCommand": "npm --prefix controle-comprovantes run build",
   "outputDirectory": "controle-comprovantes/dist",
   "functions": {
