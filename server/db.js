@@ -10,12 +10,27 @@ const DATABASE_URL = process.env.DATABASE_URL || '';
 
 const isPostgres = DATABASE_URL.startsWith('postgres');
 
+// Na Vercel o disco e efemero: SQLite ali perderia os dados sem avisar.
+if (process.env.VERCEL && !isPostgres) {
+  throw new Error('DATABASE_URL do Postgres e obrigatoria na Vercel (SQLite nao persiste)');
+}
+
 // ─── PostgreSQL ────────────────────────────────────────────────
 
 let pool;
 
+// Tabelas com dado do app. RLS ligado sem policy fecha a API REST publica do
+// Supabase (chave anon); o backend conecta como dono das tabelas e passa.
+const TABELAS = ['despesas', 'categorias', 'planilhas', 'rate_limit'];
+
+function configSsl() {
+  // CA do Supabase (PEM). Com ela o certificado do banco e verificado de verdade.
+  const ca = process.env.DATABASE_SSL_CA;
+  return ca ? { ca: ca.replace(/\\n/g, '\n') } : undefined;
+}
+
 async function initPg() {
-  pool = new pg.Pool({ connectionString: DATABASE_URL, max: 5 });
+  pool = new pg.Pool({ connectionString: DATABASE_URL, max: 5, ssl: configSsl() });
   // test connection
   const client = await pool.connect();
   try {
@@ -72,6 +87,18 @@ async function initPg() {
       );
     `);
     await client.query(`ALTER TABLE despesas ADD COLUMN IF NOT EXISTS origem_planilha TEXT`);
+    // Contadores do rate limit. Em serverless cada instancia tem memoria propria,
+    // entao o limite de tentativas de login precisa morar no banco.
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS rate_limit (
+        chave     TEXT PRIMARY KEY,
+        contador  INTEGER NOT NULL,
+        expira_em TIMESTAMPTZ NOT NULL
+      );
+    `);
+    for (const t of TABELAS) {
+      await client.query(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY`);
+    }
   } finally {
     client.release();
   }
@@ -175,18 +202,25 @@ const pgWrapper = {
   }
 };
 
-// ─── SQLite ────────────────────────────────────────────────────
+/** Consulta crua no Postgres (para quem precisa de RETURNING, ex.: rate limit). */
+async function pgQuery(text, values) {
+  return pool.query(text, values);
+}
 
-mkdirSync(join(__dirname, 'data'), { recursive: true });
-mkdirSync(join(__dirname, 'uploads'), { recursive: true });
-mkdirSync(join(__dirname, 'backups'), { recursive: true });
+// ─── SQLite ────────────────────────────────────────────────────
+// So inicializa sem Postgres: criar pasta em disco quebraria na Vercel.
 
 const DB_PATH = join(__dirname, 'data/db.sqlite');
 const BACKUPS_DIR = join(__dirname, 'backups');
 
+let sqliteDb;
+
+async function initSqlite() {
+mkdirSync(join(__dirname, 'data'), { recursive: true });
+mkdirSync(BACKUPS_DIR, { recursive: true });
+
 const SQL = await initSqlJs();
 
-let sqliteDb;
 if (existsSync(DB_PATH)) {
   const buffer = readFileSync(DB_PATH);
   sqliteDb = new SQL.Database(buffer);
@@ -251,6 +285,7 @@ sqliteDb.run(`
       sincronizado_em TEXT
     );
   `);
+}
 }
 
 let lastBackupDate = '';
@@ -379,10 +414,11 @@ if (isPostgres) {
   await initPg();
   console.log('[db] connected to PostgreSQL');
 } else {
+  await initSqlite();
   console.log('[db] using SQLite');
 }
 
 export default db;
 // pgPrepare e exportado para teste: _sql e _paramsBinder nao tocam no pool,
 // entao da para cobrir a conversao de placeholder e a ligacao sem um Postgres.
-export { backup, pgPrepare };
+export { backup, pgPrepare, pgQuery, isPostgres };

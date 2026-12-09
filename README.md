@@ -28,7 +28,8 @@ Contas a pagar espalhadas entre boletos impressos, e-mails e planilhas tomavam h
 | Banco | PostgreSQL (fallback SQLite via sql.js) |
 | IA | Groq: gpt-oss-120b (extração) e Whisper (áudio) |
 | Integração | Google Sheets API |
-| Infra | Docker Compose (Nginx, app, banco) |
+| Infra | Vercel + Supabase (produção) ou Docker Compose (Nginx, app, banco) |
+| PWA | vite-plugin-pwa (instala no celular) |
 | Testes | Vitest |
 
 ## Arquitetura
@@ -90,7 +91,7 @@ docker-compose.yml       banco, app e Nginx
 
 ## Deploy
 
-Para publicar em uma VPS, veja o [DEPLOY.md](DEPLOY.md).
+Vercel + Supabase (recomendado) ou VPS com Docker: veja o [DEPLOY.md](DEPLOY.md).
 
 ## Segurança
 

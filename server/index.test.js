@@ -51,7 +51,7 @@ describe('POST /api/login', () => {
     const body = await res.json();
     expect(body).toEqual({ ok: true });
     // Deve ter cookie de sessão
-    const setCookie = res.headers.get('set-cookie');
+    const setCookie = res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
     expect(setCookie).toBeTruthy();
   });
 });
@@ -65,7 +65,7 @@ describe('GET /api/despesas', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ password: 'testpass123' })
     });
-    sessionCookie = res.headers.get('set-cookie');
+    sessionCookie = res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
   });
 
   it('deve retornar 401 sem autenticação', async () => {
@@ -94,7 +94,7 @@ describe('POST /api/despesas', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ password: 'testpass123' })
     });
-    sessionCookie = res.headers.get('set-cookie');
+    sessionCookie = res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
   });
 
   it('deve criar uma despesa e retornar ok', async () => {
@@ -155,7 +155,7 @@ describe('POST /api/despesas/importar-nfce', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ password: 'testpass123' })
     });
-    sessionCookie = res.headers.get('set-cookie');
+    sessionCookie = res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
   });
 
   afterAll(async () => {
@@ -233,7 +233,7 @@ describe('DELETE /api/planilhas/:id/despesas', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ password: 'testpass123' })
     });
-    sessionCookie = res.headers.get('set-cookie');
+    sessionCookie = res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
 
     // seed direto no banco: essas colunas nao sao setaveis via POST /api/despesas
     await db.prepare(`
@@ -282,7 +282,7 @@ describe('PUT /api/planilhas/:id', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ password: 'testpass123' })
     });
-    sessionCookie = res.headers.get('set-cookie');
+    sessionCookie = res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
 
     await db.prepare(`
       INSERT INTO planilhas (id, nome, sheet_id, perfil, categoria)
@@ -338,7 +338,7 @@ describe('GET /api/categorias', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ password: 'testpass123' })
     });
-    sessionCookie = res.headers.get('set-cookie');
+    sessionCookie = res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
   });
 
   it('deve retornar array', async () => {
