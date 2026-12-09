@@ -8,8 +8,9 @@ git clone https://github.com/ArthurMonsores001/bill_control_app.git bill_control
 cd bill_control
 
 # Configurar variáveis
-cp .env.docker .env
+cp server/.env.example .env
 nano .env  # preencher GROQ_API_KEY, SESSION_SECRET, LOGIN_PASSWORD, DB_PASSWORD
+# Obrigatório definir DB_PASSWORD. Sem ele o banco sobe com a senha padrão "changeme".
 
 # Gerar certificados SSL (dev) ou usar Let's Encrypt
 bash nginx/gen-ssl.sh
@@ -108,7 +109,7 @@ ufw status
 ### 7. Verificar
 
 Abra `https://SEU_IP_VPS` no browser.
-O browser mostrará aviso SSL (certificado self-signed) — clique em Avançado → Prosseguir.
+O browser mostrará aviso SSL (certificado self-signed). Clique em Avançado e depois em Prosseguir.
 A tela de login aparece. Digite sua senha. O app carrega.
 
 ### Atualizando o app
