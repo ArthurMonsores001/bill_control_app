@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import initSqlJs from 'sql.js';
 import pg from 'pg';
+import { AsyncLocalStorage } from 'async_hooks';
 import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, unlinkSync, copyFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
@@ -104,6 +105,11 @@ async function initPg() {
   }
 }
 
+// Client da transacao em andamento, por cadeia assincrona. Cada requisicao ve
+// so a propria transacao: outra requisicao simultanea continua no pool.
+const txAtual = new AsyncLocalStorage();
+const conexao = () => txAtual.getStore() || pool;
+
 function pgPrepare(sql) {
   // converte placeholders @nome / ? para $1, $2, ... guardando os nomes na
   // ordem em que aparecem no SQL, para ligar objeto por nome (nao por posicao)
@@ -121,12 +127,14 @@ function pgPrepare(sql) {
     async run(...args) {
       return pgRun(mapped, bind(args));
     },
+    // A conexao e escolhida na execucao, nao no prepare: statement criado antes
+    // de db.transaction() tambem roda dentro dela.
     async get(...args) {
-      const result = await pool.query(mapped + ' LIMIT 1', bind(args));
+      const result = await conexao().query(mapped + ' LIMIT 1', bind(args));
       return result.rows[0];
     },
     async all(...args) {
-      const result = await pool.query(mapped, bind(args));
+      const result = await conexao().query(mapped, bind(args));
       return result.rows;
     },
     // compat: synchronous run for transaction support
@@ -152,7 +160,7 @@ function paramsToArray(args, nomes = []) {
 }
 
 async function pgRun(sql, values) {
-  const result = await pool.query(sql, values);
+  const result = await conexao().query(sql, values);
   return {
     changes: result.rowCount || 0,
     lastInsertRowid: null
@@ -164,47 +172,28 @@ const pgWrapper = {
     return pgPrepare(sql);
   },
   exec(sql) {
-    return pool.query(sql);
+    return conexao().query(sql);
   },
-  transaction(fn) {
-    return (async () => {
-      const client = await pool.connect();
-      try {
-        await client.query('BEGIN');
-        // reaproveita pgPrepare (mesma conversao de placeholder e ligacao por
-        // nome), so trocando o pool pelo client da transacao
-        const txPrepare = (sql) => {
-          const stmt = pgPrepare(sql);
-          return {
-            run: (...args) => client.query(stmt._sql, stmt._paramsBinder(args)),
-            get: async (...args) => (await client.query(stmt._sql + ' LIMIT 1', stmt._paramsBinder(args))).rows[0],
-            all: async (...args) => (await client.query(stmt._sql, stmt._paramsBinder(args))).rows,
-            _sql: stmt._sql,
-            _paramsBinder: stmt._paramsBinder
-          };
-        };
-        // override wrapper temporarily
-        const origPrepare = pgWrapper.prepare;
-        pgWrapper.prepare = txPrepare;
-        try {
-          await fn();
-        } finally {
-          pgWrapper.prepare = origPrepare;
-        }
-        await client.query('COMMIT');
-      } catch (e) {
-        await client.query('ROLLBACK');
-        throw e;
-      } finally {
-        client.release();
-      }
-    })();
+  async transaction(fn) {
+    // transacao aninhada reaproveita a de fora
+    if (txAtual.getStore()) return fn();
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await txAtual.run(client, fn);
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw e;
+    } finally {
+      client.release();
+    }
   }
 };
 
 /** Consulta crua no Postgres (para quem precisa de RETURNING, ex.: rate limit). */
 async function pgQuery(text, values) {
-  return pool.query(text, values);
+  return conexao().query(text, values);
 }
 
 // ─── SQLite ────────────────────────────────────────────────────
@@ -388,11 +377,16 @@ const sqliteWrapper = {
     sqliteDb.run(sql);
     if (!_inTransaction) salvar();
   },
-  transaction(fn) {
+  // Aguarda o callback: sem isso, com callback async o COMMIT saia antes dos
+  // inserts seguintes e o ROLLBACK nao desfazia nada.
+  // ponytail: conexao unica, outra requisicao durante o await cai na mesma
+  // transacao. Aceitavel no SQLite local; producao usa Postgres.
+  async transaction(fn) {
+    if (_inTransaction) return fn();
     _inTransaction = true;
     sqliteDb.run('BEGIN');
     try {
-      fn();
+      await fn();
       sqliteDb.run('COMMIT');
       _inTransaction = false;
       salvar();

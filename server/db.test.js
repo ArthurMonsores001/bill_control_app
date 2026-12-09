@@ -83,8 +83,8 @@ describe('TRANSACTION', () => {
     db.prepare('DELETE FROM despesas WHERE id IN (?, ?)').run(ID_A, ID_B);
   });
 
-  it('deve executar múltiplos inserts em uma transação', () => {
-    db.transaction(() => {
+  it('deve executar múltiplos inserts em uma transação', async () => {
+    await db.transaction(() => {
       db.prepare(`
         INSERT INTO despesas (id, data, descricao, beneficiario, categoria, valor)
         VALUES (?, ?, ?, ?, ?, ?)

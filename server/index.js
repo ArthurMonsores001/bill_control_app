@@ -716,8 +716,6 @@ app.post('/api/sheets/:id/analisar', requireAuth, limiterGroq, async (req, res) 
  */
 async function aplicarDiff(planilha, diff, { comRemocoes, padroes = {}, porLinha = {} } = {}) {
   await db.transaction(async () => {
-    // preparados DENTRO da transacao: statement criado antes pega o pool e
-    // nao o client transacional
     const inserir = db.prepare(`
       INSERT INTO despesas (id, data, descricao, beneficiario, valor, status, parcela,
         origem, origem_chave, origem_planilha, categoria, perfil, forma_pagamento, confianca, tipo_documento, tem_imagem, atualizado_em)

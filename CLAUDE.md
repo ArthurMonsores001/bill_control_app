@@ -48,8 +48,11 @@ sem docker.
 
 ## Armadilhas conhecidas
 
-- **Sessão morre em todo restart.** `express-session` sem store = MemoryStore.
-  Todo `docker compose up --build` desloga. Pendente: `connect-pg-simple`.
+- **Sessão é cookie assinado (`cookie-session`).** Não há store no servidor:
+  sobrevive a restart e funciona na Vercel. Logout só apaga o cookie do
+  navegador; para derrubar todas as sessões, troque `SESSION_SECRET`.
+- **Rate limit fica no Postgres** (`rate_limit`, via `PgStore`). Nos testes
+  contra Postgres, os logins de todos os arquivos somam no mesmo contador.
 - **Tokens do shadcn colidem com os antigos.** `--muted` e `--accent` no shadcn
   são cor de fundo; no tema legado eram cor de texto. O texto secundário do app
   usa `--texto-fraco`. Não reaproveite `--muted` para texto.
@@ -58,8 +61,9 @@ sem docker.
 - **Wrapper de banco liga por nome.** `pgPrepare` guarda os nomes dos
   placeholders na ordem do SQL. `Object.values` ligaria por posição e
   desalinharia (`UPDATE ... WHERE id=@id` com `id` na primeira chave).
-- **Statement de transação preparado dentro do callback.** Criado antes do
-  `db.transaction()`, ele pega o pool e não o client transacional — a escrita
-  roda fora da transação.
+- **Transação do Postgres usa AsyncLocalStorage.** O client da transação vale
+  só para a cadeia assíncrona do callback; requisições simultâneas seguem no
+  pool. Sempre `await db.transaction(async () => ...)`. Não volte a trocar
+  `db.prepare` globalmente: em serverless duas requisições se misturariam.
 - **`GET /api/despesas` filtra `status='pago'` por padrão.** Sem isso as contas
   a pagar entram no dashboard e inflam o total.
