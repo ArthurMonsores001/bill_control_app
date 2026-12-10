@@ -79,7 +79,9 @@ export default function App() {
   };
 
   if (autenticado === null) return null;
-  if (autenticado === false) return <LoginScreen onLogin={aposLogin} />;
+  const alternarTema = () => setTema((t) => (t === 'dark' ? 'light' : 'dark'));
+
+  if (autenticado === false) return <LoginScreen onLogin={aposLogin} tema={tema} onAlternarTema={alternarTema} />;
 
   const {
     docs, pendencias, planilhas, temDadosLocais, setTemDadosLocais, migrando,
@@ -126,23 +128,6 @@ export default function App() {
           <div className="page-heading">
             {grupo && grupo.abas.length > 1 ? <span className="page-eyebrow">{grupo.rotulo}</span> : null}
             <h1>{titulo}</h1>
-            {grupo && grupo.abas.length > 1 ? (
-              <div className="subtabs" role="tablist" aria-label={grupo.rotulo}>
-                {grupo.abas.map((a) => (
-                  <button
-                    key={a.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={aba === a.id}
-                    className={'subtab' + (aba === a.id ? ' subtab-ativa' : '')}
-                    onClick={() => setAba(a.id)}
-                  >
-                    {a.rotulo}
-                    {contagem[a.id] > 0 ? <span className="tab-badge">{contagem[a.id]}</span> : null}
-                  </button>
-                ))}
-              </div>
-            ) : null}
           </div>
           <div className="header-meta">
             <button
@@ -158,7 +143,7 @@ export default function App() {
             <button
               type="button"
               className="header-btn"
-              onClick={() => setTema((t) => (t === 'dark' ? 'light' : 'dark'))}
+              onClick={alternarTema}
               aria-label={tema === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
               title="Alternar tema"
             >
@@ -168,6 +153,27 @@ export default function App() {
               <LogOut size={15} aria-hidden="true" />
             </button>
           </div>
+          {/* Sub-abas em linha propria: dentro do bloco do titulo elas
+              empurravam os botoes do cabecalho para fora da tela no celular. */}
+          {grupo && grupo.abas.length > 1 ? (
+            <div className="subtabs-linha">
+              <div className="subtabs" role="tablist" aria-label={grupo.rotulo}>
+                {grupo.abas.map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={aba === a.id}
+                    className={'subtab' + (aba === a.id ? ' subtab-ativa' : '')}
+                    onClick={() => setAba(a.id)}
+                  >
+                    {a.rotulo}
+                    {contagem[a.id] > 0 ? <span className="tab-badge">{contagem[a.id]}</span> : null}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </header>
 
         {temDadosLocais && (

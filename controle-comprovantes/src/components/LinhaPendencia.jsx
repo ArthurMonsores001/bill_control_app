@@ -80,7 +80,7 @@ export default function LinhaPendencia({ d, vencida, categorias, cores, onCriarC
         <span className="mono shrink-0 text-[13px] font-medium">{brl(d.valor)}</span>
       </summary>
 
-      <div className="flex flex-col gap-2 pb-3 pl-24 pr-1">
+      <div className="flex flex-col gap-2 pb-3 pl-1 pr-1 sm:pl-24">
         {criandoCat ? (
           <div className="flex flex-wrap items-center gap-2">
             <input
@@ -116,7 +116,7 @@ export default function LinhaPendencia({ d, vencida, categorias, cores, onCriarC
           Observação
           <div className="flex flex-wrap items-center gap-2">
             <input
-              className="min-w-64 flex-1"
+              className="min-w-0 flex-1 basis-full sm:basis-auto sm:min-w-64"
               value={obs}
               onChange={(e) => setObs(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); salvar({ observacao: obs }); } }}

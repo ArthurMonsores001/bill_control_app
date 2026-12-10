@@ -41,7 +41,7 @@ function FormNovaPlanilha({ categorias, onCriada, onCancelar }) {
           <input value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })}
             placeholder="Empresa" required />
         </label>
-        <label className="flex min-w-64 flex-1 flex-col gap-1 text-xs">
+        <label className="flex min-w-0 flex-1 basis-full flex-col gap-1 text-xs sm:basis-auto sm:min-w-64">
           ID da planilha (o pedaço entre /d/ e /edit na URL)
           <input value={f.sheet_id} onChange={(e) => setF({ ...f, sheet_id: e.target.value })}
             placeholder="1kgMBzKm_aIE..." required />

@@ -100,7 +100,7 @@ export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cor
         </div>
         <div className="filtros-linha">
           <Select value={fForma} onValueChange={setFForma}>
-            <SelectTrigger size="sm" className="gap-2">
+            <SelectTrigger size="sm" className="gap-2" aria-label="Forma de pagamento">
               <CreditCard size={14} className="text-muted-foreground" />
               <SelectValue />
             </SelectTrigger>
@@ -112,7 +112,7 @@ export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cor
             </SelectContent>
           </Select>
           <Select value={fCategoria} onValueChange={setFCategoria}>
-            <SelectTrigger size="sm" className="gap-2">
+            <SelectTrigger size="sm" className="gap-2" aria-label="Categoria">
               <Tag size={14} className="text-muted-foreground" />
               <SelectValue />
             </SelectTrigger>
@@ -124,7 +124,7 @@ export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cor
             </SelectContent>
           </Select>
           <Select value={fMes} onValueChange={setFMes}>
-            <SelectTrigger size="sm" className="gap-2">
+            <SelectTrigger size="sm" className="gap-2" aria-label="Mês">
               <CalendarDays size={14} className="text-muted-foreground" />
               <SelectValue />
             </SelectTrigger>
@@ -136,7 +136,7 @@ export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cor
             </SelectContent>
           </Select>
           <Select value={fPerfil} onValueChange={setFPerfil}>
-            <SelectTrigger size="sm" className="gap-2">
+            <SelectTrigger size="sm" className="gap-2" aria-label="Perfil">
               <UserRound size={14} className="text-muted-foreground" />
               <SelectValue />
             </SelectTrigger>
@@ -149,7 +149,7 @@ export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cor
           </Select>
           {planilhas?.length > 0 && (
             <Select value={fOrigem} onValueChange={setFOrigem}>
-              <SelectTrigger size="sm" className="gap-2">
+              <SelectTrigger size="sm" className="gap-2" aria-label="Planilha">
                 <Layers size={14} className="text-muted-foreground" />
                 <SelectValue />
               </SelectTrigger>
@@ -211,6 +211,7 @@ export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cor
                 </div>
                 <select
                   className="perfil-select"
+                  aria-label="Perfil da despesa"
                   value={d.perfil || ''}
                   style={d.perfil ? { borderColor: COR_PERFIL[d.perfil], color: COR_PERFIL[d.perfil] } : {}}
                   onChange={(e) => onEditar(d.id, { perfil: e.target.value || null })}
@@ -223,42 +224,44 @@ export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cor
                 </select>
                 <span className="despesa-data mono">{dataBr(d.data)}</span>
                 <span className="despesa-valor mono">{brl(d.valor)}</span>
-                {d.tem_imagem ? (
+                <div className="despesa-acoes">
+                  {d.tem_imagem ? (
+                    <button
+                      type="button"
+                      className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
+                      aria-label={'Ver comprovante de ' + (d.descricao || 'despesa')}
+                      onClick={() => setVendo(d)}
+                    >
+                      <ImageIcon size={15} />
+                    </button>
+                  ) : null}
                   <button
                     type="button"
-                    className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
-                    aria-label={'Ver comprovante de ' + (d.descricao || 'despesa')}
-                    onClick={() => setVendo(d)}
+                    className={buttonVariants({ variant: editando === d.id ? 'secondary' : 'ghost', size: 'icon-sm' })}
+                    aria-label={'Editar ' + (d.descricao || 'despesa')}
+                    onClick={() => { setEditando(editando === d.id ? null : d.id); setConfirmando(null); }}
                   >
-                    <ImageIcon size={15} />
+                    <PencilLine size={15} />
                   </button>
-                ) : null}
-                <button
-                  type="button"
-                  className={buttonVariants({ variant: editando === d.id ? 'secondary' : 'ghost', size: 'icon-sm' })}
-                  aria-label={'Editar ' + (d.descricao || 'despesa')}
-                  onClick={() => { setEditando(editando === d.id ? null : d.id); setConfirmando(null); }}
-                >
-                  <PencilLine size={15} />
-                </button>
-                {confirmando === d.id ? (
-                  <button
-                    type="button"
-                    className={buttonVariants({ variant: 'destructive', size: 'sm' })}
-                    onClick={() => { onExcluir(d.id); setConfirmando(null); }}
-                  >
-                    Confirmar
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
-                    aria-label={'Excluir ' + (d.descricao || 'despesa')}
-                    onClick={() => { setConfirmando(d.id); setEditando(null); }}
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                )}
+                  {confirmando === d.id ? (
+                    <button
+                      type="button"
+                      className={buttonVariants({ variant: 'destructive', size: 'sm' })}
+                      onClick={() => { onExcluir(d.id); setConfirmando(null); }}
+                    >
+                      Confirmar
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })}
+                      aria-label={'Excluir ' + (d.descricao || 'despesa')}
+                      onClick={() => { setConfirmando(d.id); setEditando(null); }}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  )}
+                </div>
               </div>
               {editando === d.id && (
                 <div className="despesa-edicao">
