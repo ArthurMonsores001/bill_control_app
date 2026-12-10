@@ -120,26 +120,32 @@ export default function AbaDashboard({ docs, irParaAdicionar, categorias, cores 
             ))}
           </div>
         </div>
-        <Select value={fMes} onValueChange={setFMes}>
-          <SelectTrigger size="sm" className="gap-2">
-            <CalendarDays size={14} />
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="todos">Todos os meses</SelectItem>
-            {mesesDisponiveis.map((k) => <SelectItem key={k} value={k}>{monthLabel(k)}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={fCategoria} onValueChange={setFCategoria}>
-          <SelectTrigger size="sm" className="gap-2">
-            <Tag size={14} />
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="todos">Todas as categorias</SelectItem>
-            {Object.keys(cats).map((k) => <SelectItem key={k} value={k}>{cats[k]}</SelectItem>)}
-          </SelectContent>
-        </Select>
+        <div className="filtro-dashboard-campo">
+          <span className="filtro-dashboard-rotulo" aria-hidden="true">Mês</span>
+          <Select value={fMes} onValueChange={setFMes}>
+            <SelectTrigger size="sm" className="gap-2" aria-label="Mês">
+              <CalendarDays size={14} />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todos">Todos os meses</SelectItem>
+              {mesesDisponiveis.map((k) => <SelectItem key={k} value={k}>{monthLabel(k)}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="filtro-dashboard-campo">
+          <span className="filtro-dashboard-rotulo" aria-hidden="true">Categoria</span>
+          <Select value={fCategoria} onValueChange={setFCategoria}>
+            <SelectTrigger size="sm" className="gap-2" aria-label="Categoria">
+              <Tag size={14} />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todos">Todas as categorias</SelectItem>
+              {Object.keys(cats).map((k) => <SelectItem key={k} value={k}>{cats[k]}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
         {(fPerfil !== 'todos' || fMes !== 'todos' || fCategoria !== 'todos') && (
           <button
             type="button"
@@ -201,8 +207,8 @@ export default function AbaDashboard({ docs, irParaAdicionar, categorias, cores 
                     data={agregados.seriePizza}
                     dataKey="value"
                     nameKey="chave"
-                    innerRadius={56}
-                    outerRadius={82}
+                    innerRadius={64}
+                    outerRadius={90}
                     paddingAngle={2}
                     stroke="var(--background)"
                     strokeWidth={2}

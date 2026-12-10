@@ -284,7 +284,7 @@ h1 {
   align-items: center; justify-content: center;
   pointer-events: none;
 }
-.pizza-total { font-size: 14px; font-weight: 600; color: var(--ink); }
+.pizza-total { font-size: 13px; font-weight: 600; color: var(--ink); }
 .pizza-rotulo { font-size: 10.5px; color: var(--texto-fraco); text-transform: uppercase; letter-spacing: 0.08em; }
 .legenda { list-style: none; margin: 0; padding: 0; flex: 1 1 200px; display: flex; flex-direction: column; gap: 7px; }
 .legenda li { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
@@ -349,6 +349,15 @@ h1 {
 html.dark select { color-scheme: dark; }
 html.dark select option { background: var(--surface); color: var(--texto); }
 .filtro-dashboard-chip-perfil { padding-right: 11px; gap: 8px; }
+.filtro-dashboard-campo { display: inline-flex; align-items: center; }
+/* rotulo visivel so no celular; no desktop o icone e o aria-label bastam */
+.filtro-dashboard-rotulo {
+  display: none;
+  padding-left: 2px;
+  color: var(--texto-fraco);
+  font-size: 11.5px;
+  font-weight: 550;
+}
 .filtro-dashboard-chip-perfil .pills { min-width: 0; }
 .filtros-dashboard-limpar {
   align-self: center;
@@ -514,6 +523,23 @@ html.dark select option { background: var(--surface); color: var(--texto); }
 .perfil-select:focus { outline: none; border-color: var(--foco); }
 .despesa-data { font-size: 12px; color: var(--texto-fraco); width: 78px; text-align: right; flex-shrink: 0; }
 .despesa-valor { font-weight: 600; color: var(--ink); width: 105px; text-align: right; flex-shrink: 0; }
+.despesa-acoes { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+
+/* A linha unica da despesa precisa de ~900px. A lista mede a propria
+   largura (container query) e vira cartao em duas linhas quando falta
+   espaco, inclusive no tablet com a barra lateral ou a barra inferior. */
+.lista-despesas { container-type: inline-size; }
+@container (max-width: 900px) {
+  .despesa { flex-wrap: wrap; gap: 8px 10px; }
+  .despesa .barcode { display: none; }
+  .despesa-info { order: 0; flex: 1 1 0; }
+  .despesa-valor { order: 1; width: auto; }
+  .despesa-tags { order: 2; flex: 1 1 100%; flex-wrap: wrap; min-width: 0; }
+  .despesa-tags .badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .perfil-select { order: 3; }
+  .despesa-data { order: 4; width: auto; }
+  .despesa-acoes { order: 5; margin-left: auto; }
+}
 
 /* vazio e toast */
 .vazio { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 38px 20px; text-align: center; color: var(--texto-fraco); }
@@ -541,22 +567,28 @@ html.dark select option { background: var(--surface); color: var(--texto); }
 
 @media (max-width: 720px) {
   .grade-graficos { grid-template-columns: 1fr; }
-  .filtros-dashboard-titulo { width: 100%; padding-bottom: 2px; }
-  .filtro-dashboard-chip-perfil { width: 100%; }
-  .filtro-dashboard-chip-perfil .pills { flex-wrap: wrap; }
+  /* Filtros do dashboard: titulo, perfis numa linha inteira com os tres
+     botoes repartindo a largura, e mes/categoria lado a lado com rotulo. */
+  .filtros-dashboard { gap: 10px 8px; }
+  .filtros-dashboard-titulo { flex: 1 1 auto; padding-bottom: 0; }
+  .filtros-dashboard-limpar { margin-left: auto; }
   .filtro-dashboard-chip { flex: 1 1 140px; }
-  .filtros-dashboard-limpar { margin-left: 0; }
-  .despesa { flex-wrap: wrap; }
-  .despesa .barcode { display: none; }
-  .despesa-info { flex-basis: 100%; }
-  .despesa-data { width: auto; }
-  .despesa-valor { width: auto; margin-left: auto; }
+  .filtro-dashboard-chip-perfil { order: 1; flex: 1 1 100%; padding: 3px; }
+  .filtro-dashboard-chip-perfil .filtro-dashboard-chip-icone { display: none; }
+  .filtro-dashboard-chip-perfil .pills { flex: 1; flex-wrap: wrap; }
+  .filtro-dashboard-chip-perfil .pill { flex: 1 1 auto; justify-content: center; text-align: center; white-space: nowrap; }
+  .filtro-dashboard-campo { order: 2; flex: 1 1 130px; min-width: 0; flex-direction: column; align-items: stretch; gap: 4px; }
+  .filtro-dashboard-rotulo { display: block; }
+  .filtro-dashboard-campo [data-slot="select-trigger"] { width: 100%; min-width: 0; }
   .btn-exportar { margin-left: 0; }
   .resumo-filtro { flex-wrap: wrap; }
 }
 .field-cheio { grid-column: 1 / -1; }
 
-.anexo-linha { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.anexo-linha { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+/* o input de arquivo tem largura intrinseca grande e estourava a tela no celular */
+.anexo-linha input[type="file"] { min-width: 0; max-width: 100%; }
+.field > input, .field > select, .field > textarea { min-width: 0; max-width: 100%; }
 .anexo-thumb {
   width: 64px; height: 64px; object-fit: cover;
   border: 1px solid var(--linha); border-radius: 7px;
@@ -850,6 +882,12 @@ html.dark select option { background: var(--surface); color: var(--texto); }
   text-transform: uppercase;
 }
 .app-shell .page-heading h1 { font-size: 23px; letter-spacing: -0.02em; }
+/* sub-abas numa linha propria abaixo do titulo e dos botoes do cabecalho */
+.app-shell .cabecalho { flex-wrap: wrap; column-gap: 12px; }
+.page-heading { min-width: 0; }
+.subtabs-linha { flex: 1 1 100%; min-width: 0; }
+.app-shell-chat .subtabs-linha { display: none; }
+.login-tema { position: absolute; top: calc(16px + env(safe-area-inset-top)); right: 16px; }
 .header-meta { display: inline-flex; align-items: center; gap: 6px; }
 .header-btn {
   position: relative;
@@ -938,7 +976,8 @@ html.dark select option { background: var(--surface); color: var(--texto); }
     gap: 3px;
     min-height: 52px;
     padding: 6px 4px;
-    font-size: 11px;
+    font-size: 12.5px;
+    font-weight: 600;
     text-align: center;
   }
   .tab .tab-badge { position: absolute; margin: 0; transform: translate(14px, -12px); }
@@ -952,7 +991,21 @@ html.dark select option { background: var(--surface); color: var(--texto); }
   .app-shell-chat { height: calc(100dvh - 68px - env(safe-area-inset-bottom)); padding-bottom: 0; }
   .app-shell-chat .aba-chat { padding: 0 0 10px; }
   .subtabs { display: flex; width: 100%; }
-  .subtab { flex: 1; justify-content: center; }
+  .subtab { flex: 1; justify-content: center; min-height: 44px; font-size: 13.5px; }
+
+  /* Alvos de toque de pelo menos 44px no celular e no tablet. */
+  .header-btn { width: 44px; height: 44px; }
+  .header-meta { gap: 8px; }
+  .app-shell .aba :is(button, select, [role="combobox"], summary),
+  .app-shell .aba input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) { min-height: 44px; }
+  .app-shell .aba :is(button, select, [role="combobox"], summary) { min-width: 44px; }
+  .app-shell .aba [data-slot="select-trigger"] { height: 44px; }
+  .app-shell .aba .perfil-select { padding: 6px 28px 6px 10px; font-size: 14px; }
+  .filtros-dashboard .pill { font-size: 13.5px; }
+  .busca-input { min-height: 44px; }
+  .btn-exportar { font-size: 13.5px; }
+  .filtros-dashboard-limpar { width: 44px; height: 44px; }
+  .login-tema { width: 44px; min-width: 44px; height: 44px; }
   .migration-banner { flex-wrap: wrap; padding: 10px 18px; }
   /* iOS da zoom na pagina ao focar campo com fonte menor que 16px */
   input, select, textarea, .chat-input input { font-size: 16px; }
