@@ -36,7 +36,18 @@ Na VPS, exporte só os dados (as tabelas já existem no Supabase):
 ```bash
 docker compose exec -T db pg_dump -U billcontrol --data-only \
   --table=despesas --table=categorias --table=planilhas billcontrol > dados.sql
-psql "<DATABASE_URL do Supabase>" -f dados.sql
+psql "<URL do Session pooler, porta 5432>" -f dados.sql
+```
+
+Use o **Session pooler** (porta 5432) para importar, não a `DATABASE_URL` do
+app (porta 6543). O dump do `pg_dump` zera o `search_path` da conexão; no
+Transaction pooler essa conexão volta para o pool e o app passa a falhar com
+`no schema has been selected to create in`. Se acontecer, encerre as conexões
+do pooler no SQL Editor:
+
+```sql
+select pg_terminate_backend(pid) from pg_stat_activity
+where usename = 'postgres' and application_name = 'Supavisor';
 ```
 
 Imagens dos comprovantes (rode onde estiver a pasta `uploads`):

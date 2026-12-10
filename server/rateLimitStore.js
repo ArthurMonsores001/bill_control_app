@@ -7,8 +7,10 @@ import { pgQuery } from './db.js';
  * concorrentes somam no mesmo contador.
  */
 export class PgStore {
+  // 'prefix' e o nome que o express-rate-limit le para distinguir stores; sem
+  // ele geral e login pareciam o mesmo contador (ERR_ERL_DOUBLE_COUNT).
   constructor(prefixo) {
-    this.prefixo = prefixo + ':';
+    this.prefix = prefixo + ':';
     this.localKeys = false;
   }
 
@@ -24,7 +26,7 @@ export class PgStore {
          contador  = CASE WHEN rate_limit.expira_em <= now() THEN 1 ELSE rate_limit.contador + 1 END,
          expira_em = CASE WHEN rate_limit.expira_em <= now() THEN EXCLUDED.expira_em ELSE rate_limit.expira_em END
        RETURNING contador, expira_em`,
-      [this.prefixo + key, this.janelaSeg]
+      [this.prefix + key, this.janelaSeg]
     );
     return { totalHits: rows[0].contador, resetTime: new Date(rows[0].expira_em) };
   }
@@ -32,12 +34,12 @@ export class PgStore {
   async decrement(key) {
     await pgQuery(
       'UPDATE rate_limit SET contador = GREATEST(contador - 1, 0) WHERE chave = $1',
-      [this.prefixo + key]
+      [this.prefix + key]
     );
   }
 
   async resetKey(key) {
-    await pgQuery('DELETE FROM rate_limit WHERE chave = $1', [this.prefixo + key]);
+    await pgQuery('DELETE FROM rate_limit WHERE chave = $1', [this.prefix + key]);
   }
 }
 
