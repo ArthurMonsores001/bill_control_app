@@ -194,6 +194,14 @@ export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cor
             <li key={d.id} className={'card despesa-card' + (editando === d.id ? ' despesa-card-aberta' : '')}>
               <div className="despesa">
                 <Barcode seed={d.id} altura={26} qtd={14} />
+                {/* avatar da categoria: no celular substitui o codigo de barras */}
+                <span
+                  className="despesa-avatar"
+                  style={{ '--cor': (cores && cores[d.categoria]) || COR[d.categoria] || COR.pontual }}
+                  aria-hidden="true"
+                >
+                  {(cats[d.categoria] || d.descricao || '?').charAt(0).toUpperCase()}
+                </span>
                 <div className="despesa-info">
                   <span className="despesa-titulo">{d.descricao || d.beneficiario || TIPOS_DOC[d.tipo_documento] || 'Despesa'}</span>
                   <span className="despesa-sub">

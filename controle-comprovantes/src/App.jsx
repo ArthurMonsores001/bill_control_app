@@ -108,7 +108,7 @@ export default function App() {
               <button
                 key={id}
                 type="button"
-                className={'tab' + (ativo ? ' tab-ativa' : '')}
+                className={'tab' + (ativo ? ' tab-ativa' : '') + (id === 'adicionar' ? ' tab-fab' : '')}
                 onClick={() => { if (!ativo) setAba(abas[0].id); }}
                 aria-current={ativo ? 'page' : undefined}
               >

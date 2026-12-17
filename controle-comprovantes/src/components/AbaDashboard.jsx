@@ -154,7 +154,7 @@ export default function AbaDashboard({ docs, irParaAdicionar, categorias, cores 
       </div>
 
       <div className="grade-stats">
-        <StatCard Icone={Wallet} rotulo={'Gasto em ' + tituloMes} valor={brl(gastoMes)} />
+        <StatCard destaque Icone={Wallet} rotulo={'Gasto em ' + tituloMes} valor={brl(gastoMes)} />
         <StatCard Icone={Clock} rotulo="Gasto hoje" valor={brl(agregados.gastoHoje)} detalhe={agregados.qtdHoje === 1 ? '1 registro hoje' : agregados.qtdHoje + ' registros hoje'} />
         <StatCard Icone={Receipt} rotulo="Total registrado" valor={brl(agregados.total)} />
         <StatCard Icone={FileText} rotulo="Documentos" valor={String(docsVisiveis.length)} detalhe="comprovantes e contas" />
