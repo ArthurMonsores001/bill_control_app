@@ -1011,3 +1011,67 @@ html.dark select option { background: var(--surface); color: var(--texto); }
   input, select, textarea, .chat-input input { font-size: 16px; }
   button, .tab, .subtab { -webkit-tap-highlight-color: transparent; }
 }
+
+@media (max-width: 480px) {
+  .app-shell .cabecalho { padding: calc(14px + env(safe-area-inset-top)) 14px 14px; }
+  .app-shell .page-heading h1 { font-size: 20px; line-height: 1.25; }
+  .header-meta { gap: 5px; }
+  .app-shell .aba:not(.aba-chat) { padding: 14px 14px 28px; }
+  .tab-ativa .tab-badge { background: var(--card); color: var(--ink); }
+  .app-shell input::placeholder { color: var(--texto-fraco); opacity: 1; }
+  .app-shell :is(.busca-input, .field input, .field select, .field textarea) { font-size: 16px; }
+  .app-shell .busca-input { padding-right: 50px; }
+  .field > span, .drop-sub, .filtro-dashboard-rotulo { font-size: 13px; }
+  .grade-form { gap: 14px; }
+  .drop { padding: 24px 16px; }
+  .drop-acoes { width: 100%; flex-direction: column; }
+  .drop-acoes button { width: 100%; }
+
+  .grade-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app-shell .recharts-cartesian-axis-tick-value { fill: var(--texto-fraco); }
+  .stat-card [data-slot="card-content"] { gap: 4px; overflow-wrap: anywhere; }
+  .stat-card .mono { font-size: clamp(16px, 4.3vw, 18px); line-height: 1.4; }
+  .stat-card-icone { color: var(--primary); border: 0; width: auto; height: 22px; align-self: flex-start; }
+  .filtro-dashboard-chip-perfil .pill { border-radius: 9px; }
+
+  .filtros { padding: 12px; gap: 8px; }
+  .filtros-linha { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filtros-linha [data-slot="select-trigger"] {
+    position: relative;
+    width: 100%;
+    padding: 17px 8px 1px;
+    gap: 4px;
+  }
+  .filtros-linha [data-slot="select-trigger"]::before {
+    content: attr(aria-label);
+    position: absolute;
+    top: 2px;
+    left: 9px;
+    font-size: 12px;
+    color: var(--texto-fraco);
+  }
+  .filtros-linha [data-slot="select-value"] { margin-right: auto; min-width: 0; }
+  .resumo-filtro { justify-content: space-between; gap: 6px; }
+  .despesa { align-items: baseline; padding: 14px; gap: 10px; }
+  .despesa-info { gap: 4px; }
+  .despesa-titulo, .despesa-sub { white-space: normal; overflow-wrap: anywhere; }
+  .despesa-titulo { font-size: 15px; font-weight: 600; }
+  .despesa-sub, .despesa-data { font-size: 12.5px; }
+  .despesa-valor { max-width: 48%; overflow-wrap: anywhere; font-size: 15px; }
+  /* As cores das categorias podem vir da planilha. Preserve o fundo e a borda. */
+  .app-shell .aba [data-slot="badge"], .app-shell .aba .perfil-select {
+    color: var(--ink) !important;
+  }
+  .despesa-tags [data-slot="badge"] { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .despesa-acoes { width: 100%; justify-content: flex-end; border-top: 1px solid var(--linha); }
+  .despesa-data { margin-left: auto; }
+  .app-shell details > summary:has(.truncate) { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+  .app-shell details > summary .truncate {
+    grid-row: 1;
+    grid-column: 1 / -1;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-weight: 600;
+  }
+  [data-slot="select-item"], [data-slot="dialog-close"] { min-height: 44px; min-width: 44px; }
+}
