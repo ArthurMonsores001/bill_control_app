@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Upload, FileText, Image as ImageIcon, X, PencilLine, Loader2, AlertTriangle, RotateCcw, Plus } from 'lucide-react';
+import { Upload, Camera, FileText, Image as ImageIcon, X, PencilLine, Loader2, AlertTriangle, RotateCcw, Plus } from 'lucide-react';
 import { TIPOS_ACEITOS, ehPlanilha, LIMITE_PDF_MB, LIMITE_IMAGEM_MB, LIMITE_PLANILHA_MB } from '../constants.js';
 import { buttonVariants } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -13,6 +13,7 @@ export default function AbaAdicionar({ onNovaDespesa, avisar, categorias, onCria
   const [arrastando, setArrastando] = useState(false);
   const [pendente, setPendente] = useState(null);
   const inputRef = useRef(null);
+  const cameraRef = useRef(null);
   const processandoRef = useRef(false);
 
   const descartarPendente = () => {
@@ -170,14 +171,26 @@ export default function AbaAdicionar({ onNovaDespesa, avisar, categorias, onCria
         <Upload size={26} strokeWidth={1.6} />
         <p className="drop-titulo">Arraste boletos, comprovantes, contas ou planilhas</p>
         <p className="drop-sub">PDF, JPG, PNG, WEBP, GIF, CSV ou Excel · a análise identifica valor, data, forma de pagamento e categoria</p>
+        <p className="drop-titulo-mobile">Como quer lançar?</p>
         <div className="drop-acoes">
-          <button type="button" className={buttonVariants()} onClick={() => inputRef.current && inputRef.current.click()}>
-            <Upload size={15} /> Escolher arquivos
+          {/* so aparece no celular: o sistema oferece camera ou galeria */}
+          <button type="button" className={buttonVariants() + ' acao-add acao-camera'} onClick={() => cameraRef.current && cameraRef.current.click()}>
+            <Camera size={15} /> <span>Inserir comprovante<small>A IA lê valor, data e categoria</small></span>
           </button>
-          <button type="button" className={buttonVariants({ variant: 'outline' })} onClick={adicionarManual}>
-            <PencilLine size={15} /> Lançar sem arquivo
+          <button type="button" className={buttonVariants() + ' acao-add'} onClick={() => inputRef.current && inputRef.current.click()}>
+            <Upload size={15} /> <span>Escolher arquivos<small>PDF, imagem ou planilha</small></span>
+          </button>
+          <button type="button" className={buttonVariants({ variant: 'outline' }) + ' acao-add'} onClick={adicionarManual}>
+            <PencilLine size={15} /> <span>Lançar sem arquivo<small>Digitar à mão</small></span>
           </button>
         </div>
+        <input
+          ref={cameraRef}
+          type="file"
+          accept="image/*,application/pdf"
+          onChange={aoSelecionar}
+          style={{ display: 'none' }}
+        />
         <input
           ref={inputRef}
           type="file"

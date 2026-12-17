@@ -1,9 +1,9 @@
 import React from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 
-export function StatCard({ rotulo, valor, detalhe, Icone }) {
+export function StatCard({ rotulo, valor, detalhe, Icone, destaque = false }) {
   return (
-    <Card size="sm" className="stat-card">
+    <Card size="sm" className={'stat-card' + (destaque ? ' stat-card-hero' : '')}>
       <CardContent className="flex flex-col gap-2">
         {Icone ? (
           <span className="stat-card-icone">
