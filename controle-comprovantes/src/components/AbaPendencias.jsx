@@ -265,7 +265,7 @@ export default function AbaPendencias({ pendencias, docs = [], categorias, cores
                       )} />
                     }
                   />
-                  <Bar dataKey="total" fill="var(--color-total)" radius={[3, 3, 0, 0]} maxBarSize={44} />
+                  <Bar isAnimationActive={false} dataKey="total" fill="var(--color-total)" radius={[3, 3, 0, 0]} maxBarSize={44} />
                 </BarChart>
               </ChartContainer>
             </div>

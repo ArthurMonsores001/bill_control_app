@@ -144,11 +144,9 @@ html.dark {
 
 * { box-sizing: border-box; }
 
-/* reduced-motion ja cobre isso la embaixo (*, *::before, *::after) */
-html { transition: background-color 0.25s ease, color 0.25s ease; }
-body, .app, .card, .app-sidebar, .cabecalho, input, select, button {
-  transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
-}
+/* Sem transicao global de cor: ela atrasava 0.25s a resposta de todo toque.
+   touch-action tira o atraso de duplo toque para zoom no celular. */
+html { touch-action: manipulation; }
 
 .app {
   min-height: 100vh;
@@ -1029,7 +1027,7 @@ html.dark select option { background: var(--surface); color: var(--texto); }
 .stat-card-hero:hover { border-color: transparent; }
 
 /* entrada suave ao trocar de aba */
-.aba { animation: entrar-aba 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.aba { animation: entrar-aba 0.16s cubic-bezier(0.2, 0.8, 0.2, 1); }
 @keyframes entrar-aba { from { opacity: 0; transform: translateY(6px); } }
 
 /* Mobile: tab bar flutuante em pilula, "+" central, cards sem borda. */
@@ -1045,8 +1043,10 @@ html.dark select option { background: var(--surface); color: var(--texto); }
     border: 1px solid color-mix(in oklch, var(--linha) 70%, transparent);
     border-radius: 26px;
     background: color-mix(in oklch, var(--card) 78%, transparent);
-    backdrop-filter: blur(18px) saturate(1.6);
-    -webkit-backdrop-filter: blur(18px) saturate(1.6);
+    /* blur menor e camada propria: o blur grande repintava a cada rolagem */
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    transform: translateZ(0);
     box-shadow: 0 10px 30px color-mix(in oklch, var(--foreground) 14%, transparent);
   }
   .tab {
@@ -1054,7 +1054,7 @@ html.dark select option { background: var(--surface); color: var(--texto); }
     border-radius: 20px;
     font-size: 12.5px;
     font-weight: 550;
-    transition: color 0.2s ease, background 0.2s ease, transform 0.15s ease;
+    transition: color 0.12s ease, background 0.12s ease, transform 0.1s ease;
   }
   .tab:active { transform: scale(0.94); }
   .tab-ativa, .tab-ativa:hover {
@@ -1075,7 +1075,7 @@ html.dark select option { background: var(--surface); color: var(--texto); }
     color: var(--primary-foreground);
     stroke-width: 2.5;
     box-shadow: 0 6px 16px color-mix(in oklch, var(--primary) 45%, transparent);
-    transition: transform 0.15s ease;
+    transition: transform 0.1s ease;
   }
   /* rotulo fica so para leitor de tela */
   .tab-fab span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -1137,7 +1137,7 @@ html.dark select option { background: var(--surface); color: var(--texto); }
   /* listas: itens que respondem ao toque */
   .lista-despesas { gap: 6px; }
   .despesa { padding: 14px 16px; }
-  .despesa-card { transition: transform 0.15s ease; }
+  .despesa-card { transition: transform 0.1s ease; }
   .despesa-card:active { transform: scale(0.985); }
   .despesa-valor { font-size: 15px; }
   .pill { padding: 7px 13px; }
@@ -1252,7 +1252,7 @@ html.dark select option { background: var(--surface); color: var(--texto); }
     white-space: normal;
     box-shadow: 0 1px 2px color-mix(in oklch, var(--foreground) 5%, transparent),
                 0 4px 16px color-mix(in oklch, var(--foreground) 4%, transparent);
-    transition: transform 0.15s ease;
+    transition: transform 0.1s ease;
   }
   .acao-add:active { transform: scale(0.97); }
   .acao-add:hover { background: var(--card); }

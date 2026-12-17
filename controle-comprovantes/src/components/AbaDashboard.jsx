@@ -189,7 +189,7 @@ export default function AbaDashboard({ docs, irParaAdicionar, categorias, cores 
                     />
                   }
                 />
-                <Bar dataKey="total" fill="var(--color-total)" radius={[3, 3, 0, 0]} maxBarSize={44} />
+                <Bar isAnimationActive={false} dataKey="total" fill="var(--color-total)" radius={[3, 3, 0, 0]} maxBarSize={44} />
               </BarChart>
             </ChartContainer>
           ) : (
@@ -204,6 +204,7 @@ export default function AbaDashboard({ docs, irParaAdicionar, categorias, cores 
               <ChartContainer config={configFormas} className="aspect-auto h-[200px] w-full">
                 <PieChart>
                   <Pie
+                    isAnimationActive={false}
                     data={agregados.seriePizza}
                     dataKey="value"
                     nameKey="chave"

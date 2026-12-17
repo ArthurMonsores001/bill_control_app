@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useTransition } from 'react';
 import {
   LayoutDashboard, Receipt, Plus, BarChart3, Check, LogOut, Sun, Moon, BellRing
 } from 'lucide-react';
@@ -35,7 +35,15 @@ function Carregando() {
 
 export default function App() {
   const [autenticado, setAutenticado] = useState(null);
+  // abaNav muda na hora (menu e cabecalho reagem ao toque); aba, que monta o
+  // conteudo pesado, vem numa transicao que nao trava a tela.
+  const [abaNav, setAbaNav] = useState('dashboard');
   const [aba, setAba] = useState('dashboard');
+  const [, startTransition] = useTransition();
+  const irPara = (id) => {
+    setAbaNav(id);
+    startTransition(() => setAba(id));
+  };
   const [carregando, setCarregando] = useState(true);
   const [toast, setToast] = useAutoClear(TIMEOUT_TOAST_MS);
   const [tema, setTema] = useState(() => localStorage.getItem('tema') || 'dark');
@@ -75,7 +83,7 @@ export default function App() {
   const fazerLogout = async () => {
     await fetch('/api/logout', { method: 'POST' });
     setAutenticado(false);
-    setAba('dashboard');
+    irPara('dashboard');
   };
 
   if (autenticado === null) return null;
@@ -89,8 +97,8 @@ export default function App() {
     criarCategoria, adicionarDespesa, editarDespesa, excluirDespesa, executarMigracao
   } = dados;
 
-  const grupo = NAV.find((g) => g.abas.some((a) => a.id === aba));
-  const abaAtual = grupo?.abas.find((a) => a.id === aba);
+  const grupo = NAV.find((g) => g.abas.some((a) => a.id === abaNav));
+  const abaAtual = grupo?.abas.find((a) => a.id === abaNav);
   const titulo = abaAtual?.rotulo || 'Notificações';
   const contagem = { despesas: docs.length, pendencias: pendencias.length };
 
@@ -111,7 +119,7 @@ export default function App() {
                 key={id}
                 type="button"
                 className={'tab' + (ativo ? ' tab-ativa' : '') + (id === 'adicionar' ? ' tab-fab' : '')}
-                onClick={() => { if (!ativo) setAba(abas[0].id); }}
+                onClick={() => { if (!ativo) irPara(abas[0].id); }}
                 aria-current={ativo ? 'page' : undefined}
               >
                 <Icone size={16} aria-hidden="true" /> <span>{rotulo}</span>
@@ -132,8 +140,8 @@ export default function App() {
           <div className="header-meta">
             <button
               type="button"
-              className={'header-btn' + (aba === 'notificacoes' ? ' header-btn-ativo' : '')}
-              onClick={() => setAba('notificacoes')}
+              className={'header-btn' + (abaNav === 'notificacoes' ? ' header-btn-ativo' : '')}
+              onClick={() => irPara('notificacoes')}
               aria-label={totalNotificacoes > 0 ? `Notificações, ${totalNotificacoes} pendentes` : 'Notificações'}
               title="Notificações"
             >
@@ -163,9 +171,9 @@ export default function App() {
                     key={a.id}
                     type="button"
                     role="tab"
-                    aria-selected={aba === a.id}
-                    className={'subtab' + (aba === a.id ? ' subtab-ativa' : '')}
-                    onClick={() => setAba(a.id)}
+                    aria-selected={abaNav === a.id}
+                    className={'subtab' + (abaNav === a.id ? ' subtab-ativa' : '')}
+                    onClick={() => irPara(a.id)}
                   >
                     {a.rotulo}
                     {contagem[a.id] > 0 ? <span className="tab-badge">{contagem[a.id]}</span> : null}
@@ -193,7 +201,7 @@ export default function App() {
           {aba === 'dashboard' && (
             <AbaDashboard
               docs={docsSemCombustivel}
-              irParaAdicionar={() => setAba('adicionar')}
+              irParaAdicionar={() => irPara('adicionar')}
               categorias={categoriasMap}
               cores={coresCategorias}
             />
