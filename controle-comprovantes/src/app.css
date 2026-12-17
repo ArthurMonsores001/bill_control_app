@@ -1020,21 +1020,97 @@ html.dark select option { background: var(--surface); color: var(--texto); }
   .tab-ativa .tab-badge { background: var(--card); color: var(--ink); }
   .app-shell input::placeholder { color: var(--texto-fraco); opacity: 1; }
   .app-shell :is(.busca-input, .field input, .field select, .field textarea) { font-size: 16px; }
-  .app-shell .busca-input { padding-right: 50px; }
+  .app-shell .busca-input { padding-right: 10px; }
+  .busca-wrap:has(.busca-limpar) .busca-input { padding-right: 50px; }
+  .app-shell .busca-input::placeholder { font-size: 14px; }
   .field > span, .drop-sub, .filtro-dashboard-rotulo { font-size: 13px; }
   .grade-form { gap: 14px; }
   .drop { padding: 24px 16px; }
   .drop-acoes { width: 100%; flex-direction: column; }
   .drop-acoes button { width: 100%; }
 
-  .grade-stats { display: flex; flex-wrap: wrap; }
-  .grade-stats .stat-card { flex: 1 1 45%; min-width: min-content; }
-  .app-shell .recharts-cartesian-axis-tick-value { fill: var(--texto-fraco); }
-  .stat-card [data-slot="card-content"] { gap: 4px; overflow-wrap: anywhere; }
-  .stat-card .mono { white-space: nowrap; font-size: clamp(16px, 4.3vw, 18px); line-height: 1.4; }
-  .stat-card-icone { color: var(--primary); border: 0; width: auto; height: 22px; align-self: flex-start; }
-  .filtro-dashboard-chip-perfil .pill { border-radius: 9px; }
+  .header-badge { top: -3px; right: 0; }
+  .tab .tab-badge { transform: translate(21px, -13px); padding-inline: 5px; }
+  .item-fila-topo { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 8px; }
+  .nome-arquivo { white-space: normal; overflow-wrap: anywhere; }
+  .item-fila-topo .status { grid-column: 2; }
+  .item-fila-topo button { grid-column: 3; grid-row: 1 / 3; }
 
+  /* Um resumo por tela, sem deixar um indicador sozinho na ultima linha. */
+  .grade-stats {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    background: var(--card);
+    border: 1px solid var(--linha);
+    border-radius: 18px;
+    overflow: hidden;
+  }
+  .grade-stats .stat-card {
+    min-height: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 12px 16px;
+    background: transparent;
+  }
+  .stat-card + .stat-card { border-top: 1px solid var(--linha); }
+  .stat-card [data-slot="card-content"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 12px;
+    padding: 0;
+  }
+  .stat-card .mono {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    font-weight: 650;
+    line-height: 1.3;
+    font-family: inherit;
+    font-size: 16px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    max-width: 54vw;
+    text-wrap: balance;
+  }
+  .stat-card .mono + span { color: var(--ink); font-size: 14px; font-weight: 500; }
+  .stat-card-icone { display: none; }
+  .grade-stats .stat-card:first-child {
+    padding: 18px;
+    background: linear-gradient(115deg, var(--primary), color-mix(in oklch, var(--primary) 88%, var(--ink)));
+    color: var(--primary-foreground);
+  }
+  .stat-card:first-child [data-slot="card-content"] { display: flex; align-items: flex-start; position: relative; }
+  .stat-card:first-child .mono { font-size: clamp(22px, 6.4vw, 30px); max-width: 100%; text-align: left; }
+  .stat-card:first-child .text-xs { color: inherit; }
+  .stat-card:first-child .mono + span { order: -1; padding-right: 32px; }
+  .stat-card:first-child .stat-card-icone {
+    display: inline-flex;
+    position: absolute;
+    right: 0;
+    top: -4px;
+    color: inherit;
+    border-color: currentColor;
+  }
+
+  .filtros-dashboard + .grade-stats { order: -1; }
+  .filtros-dashboard { background: transparent; box-shadow: none; border: 0; padding: 4px 0; }
+  .filtro-dashboard-chip-perfil .pill { border-radius: 8px; }
+  .filtro-dashboard-chip-perfil .pills { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .filtro-dashboard-chip-perfil .pill:last-child { grid-column: 1 / -1; }
+  .app-shell .recharts-cartesian-axis-tick-value { fill: var(--texto-fraco); }
+  .pizza-centro { position: static; flex-direction: column-reverse; margin-top: 4px; }
+  .pizza-total { font-size: 17px; }
+  .legenda li { flex-wrap: wrap; }
+  .linha-categoria { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+  .cat-nome, .cat-valor { width: auto; white-space: normal; overflow-wrap: anywhere; }
+  .cat-trilha { grid-row: 2; grid-column: 1 / -1; height: 6px; }
+
+  .acoes-planilhas { display: grid; align-items: stretch; width: 100%; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .acoes-planilhas button { height: auto; padding-block: 7px; white-space: normal; overflow-wrap: anywhere; }
+  .acoes-planilhas + .filtro-dash { width: 100%; }
+  .acoes-planilhas + .filtro-dash select { min-width: 0; flex: 1; }
+  .filtros-linha button[data-slot="select-trigger"]:last-of-type:nth-of-type(odd) { grid-column: 1 / -1; }
   .filtros { padding: 12px; gap: 8px; }
   .filtros-linha { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .filtros-linha [data-slot="select-trigger"] {
@@ -1052,13 +1128,15 @@ html.dark select option { background: var(--surface); color: var(--texto); }
     color: var(--texto-fraco);
   }
   .filtros-linha [data-slot="select-value"] { margin-right: auto; min-width: 0; }
-  .resumo-filtro { justify-content: space-between; gap: 6px; }
+  .resumo-total { font-family: inherit; font-variant-numeric: tabular-nums; }
+  .resumo-filtro { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; }
+  .resumo-filtro .btn-exportar { grid-column: 2; grid-row: 1 / 3; }
   .despesa { align-items: baseline; padding: 14px; gap: 10px; }
-  .despesa-info { gap: 4px; }
+  .despesa-info { gap: 4px; flex-basis: 100%; }
   .despesa-titulo, .despesa-sub { white-space: normal; overflow-wrap: anywhere; }
   .despesa-titulo { font-size: 15px; font-weight: 600; }
   .despesa-sub, .despesa-data { font-size: 12.5px; }
-  .despesa-valor { white-space: nowrap; font-size: 15px; }
+  .despesa-valor { white-space: nowrap; font-size: 18px; }
   /* As cores das categorias podem vir da planilha. Preserve o fundo e a borda. */
   .app-shell .aba [data-slot="badge"], .app-shell .aba .perfil-select {
     color: var(--ink) !important;
@@ -1066,7 +1144,9 @@ html.dark select option { background: var(--surface); color: var(--texto); }
   .despesa-tags [data-slot="badge"] { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
   .despesa-acoes { width: 100%; justify-content: flex-end; border-top: 1px solid var(--linha); }
   .despesa-data { margin-left: auto; }
-  .app-shell details > summary:has(.truncate) { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+  .despesa:not(:has(.perfil-select)) .despesa-data { order: 1; margin: 0 auto 0 0; }
+  .app-shell details > summary:has(.truncate) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+  .app-shell details > summary > span { overflow-wrap: anywhere; white-space: normal; }
   .app-shell details > summary .truncate {
     grid-row: 1;
     grid-column: 1 / -1;
