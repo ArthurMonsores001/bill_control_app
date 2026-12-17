@@ -1027,10 +1027,11 @@ html.dark select option { background: var(--surface); color: var(--texto); }
   .drop-acoes { width: 100%; flex-direction: column; }
   .drop-acoes button { width: 100%; }
 
-  .grade-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grade-stats { display: flex; flex-wrap: wrap; }
+  .grade-stats .stat-card { flex: 1 1 45%; min-width: min-content; }
   .app-shell .recharts-cartesian-axis-tick-value { fill: var(--texto-fraco); }
   .stat-card [data-slot="card-content"] { gap: 4px; overflow-wrap: anywhere; }
-  .stat-card .mono { font-size: clamp(16px, 4.3vw, 18px); line-height: 1.4; }
+  .stat-card .mono { white-space: nowrap; font-size: clamp(16px, 4.3vw, 18px); line-height: 1.4; }
   .stat-card-icone { color: var(--primary); border: 0; width: auto; height: 22px; align-self: flex-start; }
   .filtro-dashboard-chip-perfil .pill { border-radius: 9px; }
 
@@ -1057,7 +1058,7 @@ html.dark select option { background: var(--surface); color: var(--texto); }
   .despesa-titulo, .despesa-sub { white-space: normal; overflow-wrap: anywhere; }
   .despesa-titulo { font-size: 15px; font-weight: 600; }
   .despesa-sub, .despesa-data { font-size: 12.5px; }
-  .despesa-valor { max-width: 48%; overflow-wrap: anywhere; font-size: 15px; }
+  .despesa-valor { white-space: nowrap; font-size: 15px; }
   /* As cores das categorias podem vir da planilha. Preserve o fundo e a borda. */
   .app-shell .aba [data-slot="badge"], .app-shell .aba .perfil-select {
     color: var(--ink) !important;
