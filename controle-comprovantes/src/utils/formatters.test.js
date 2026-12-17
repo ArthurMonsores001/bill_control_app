@@ -18,6 +18,15 @@ describe('brl', () => {
 });
 
 describe('compacto', () => {
+  it('mantém os rótulos curtos nos eixos de gráficos', () => {
+    expect(compacto(350000)).toBe('350k');
+    expect(compacto(999999)).toBe('1M');
+    expect(compacto(1400000)).toBe('1.4M');
+    expect(compacto(350000000)).toBe('350M');
+    expect(compacto(1050000000)).toBe('1.05B');
+    expect(compacto(1400000000)).toBe('1.4B');
+  });
+
   it('deve abreviar valores >= 1000', () => {
     expect(compacto(1000)).toBe('1k');
     expect(compacto(1500)).toBe('1.5k');

@@ -3,8 +3,9 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Moon, Sun } from 'lucide-react';
 
-export default function LoginScreen({ onLogin }) {
+export default function LoginScreen({ onLogin, tema, onAlternarTema }) {
   const [senha, setSenha] = useState('');
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(false);
@@ -32,7 +33,7 @@ export default function LoginScreen({ onLogin }) {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted/40 p-4">
+    <div className="relative flex min-h-screen items-center justify-center bg-muted/40 p-4">
       <Card className="w-full max-w-sm [--card-spacing:--spacing(6)]">
         <CardHeader>
           <CardTitle>Controle de Comprovantes</CardTitle>
@@ -50,17 +51,34 @@ export default function LoginScreen({ onLogin }) {
               autoFocus
               aria-invalid={erro ? true : undefined}
               aria-describedby={erro ? 'senha-erro' : undefined}
-              className="h-10"
+              className="h-11 text-base"
             />
             {erro && (
               <p id="senha-erro" role="alert" className="text-sm text-destructive">{erro}</p>
             )}
-            <Button type="submit" size="lg" disabled={carregando || !senha}>
+            {/* Desabilitado: cor solida legivel em vez de opacidade 50% sobre o fundo. */}
+            <Button
+              type="submit"
+              size="lg"
+              disabled={carregando || !senha}
+              className="h-11 text-base font-semibold disabled:opacity-100 disabled:bg-muted disabled:text-muted-foreground"
+            >
               {carregando ? 'Entrando…' : 'Entrar'}
             </Button>
           </form>
         </CardContent>
       </Card>
+      {onAlternarTema ? (
+        <button
+          type="button"
+          className="header-btn login-tema"
+          onClick={onAlternarTema}
+          aria-label={tema === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
+          title="Alternar tema"
+        >
+          {tema === 'dark' ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+        </button>
+      ) : null}
     </div>
   );
 }
