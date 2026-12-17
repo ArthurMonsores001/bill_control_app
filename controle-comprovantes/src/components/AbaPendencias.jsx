@@ -156,7 +156,7 @@ export default function AbaPendencias({ pendencias, docs = [], categorias, cores
   return (
     <div className="aba">
       <div className="flex flex-wrap items-end gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="acoes-planilhas flex flex-wrap items-center gap-2">
           {estado.planilhas.map((p) => (
             <button
               key={p.id}

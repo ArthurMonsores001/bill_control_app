@@ -8,11 +8,17 @@ export const brl = (v) =>
     : 'R$ —';
 
 export const compacto = (v) => {
-  if (v >= 1000) {
-    const k = v / 1000;
-    return (k % 1 === 0 ? k.toFixed(0) : k.toFixed(1)) + 'k';
+  if (v < 1000) return String(Math.round(v));
+
+  // O eixo tem 42px. Promova 1000k para 1M antes de exibir o rótulo.
+  const unidades = ['k', 'M', 'B', 'T'];
+  let valor = v / 1000;
+  let i = 0;
+  while (valor >= 999.5 && i < unidades.length - 1) {
+    valor /= 1000;
+    i++;
   }
-  return String(Math.round(v));
+  return Number(valor.toPrecision(3)) + unidades[i];
 };
 
 export const todayIso = () => {
