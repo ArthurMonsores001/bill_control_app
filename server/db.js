@@ -22,7 +22,7 @@ let pool;
 
 // Tabelas com dado do app. RLS ligado sem policy fecha a API REST publica do
 // Supabase (chave anon); o backend conecta como dono das tabelas e passa.
-const TABELAS = ['despesas', 'categorias', 'planilhas', 'rate_limit', 'avisos_mcp'];
+const TABELAS = ['despesas', 'categorias', 'planilhas', 'rate_limit', 'avisos_mcp', 'integracoes_status'];
 
 function configSsl() {
   // CA do Supabase (PEM). Com ela o certificado do banco e verificado de verdade.
@@ -104,6 +104,13 @@ async function initPg() {
         faixa      TEXT NOT NULL,
         avisado_em TEXT NOT NULL,
         PRIMARY KEY (despesa_id, faixa)
+      );
+    `);
+    // Chave/valor para o que a tela de Integracoes mostra (ex.: ultimo acesso do MCP).
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS integracoes_status (
+        chave TEXT PRIMARY KEY,
+        valor TEXT NOT NULL
       );
     `);
     for (const t of TABELAS) {
@@ -281,6 +288,12 @@ sqliteDb.run(`
       perfil          TEXT DEFAULT 'empresa',
       categoria       TEXT DEFAULT 'pontual',
       sincronizado_em TEXT
+    );
+  `);
+  sqliteDb.run(`
+    CREATE TABLE IF NOT EXISTS integracoes_status (
+      chave TEXT PRIMARY KEY,
+      valor TEXT NOT NULL
     );
   `);
   sqliteDb.run(`

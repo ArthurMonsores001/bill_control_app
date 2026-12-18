@@ -940,6 +940,12 @@ html.dark select option { background: var(--surface); color: var(--texto); }
   font-weight: 650;
 }
 .migration-banner button:disabled { cursor: not-allowed; opacity: 0.7; }
+.integracao-banner {
+  background: color-mix(in srgb, var(--erro) 10%, var(--bg));
+  border-bottom-color: color-mix(in srgb, var(--erro) 28%, transparent);
+}
+.integracao-banner button:not(.migration-close) { background: var(--erro); }
+.integracao-banner .migration-close { color: var(--erro); }
 .migration-close { padding: 0 4px; border: 0; background: transparent; color: var(--aviso); font-size: 18px; }
 .app-shell > .carregando-app { min-height: 60vh; }
 .app-shell .aba { max-width: none; padding: 26px 34px 48px; }
