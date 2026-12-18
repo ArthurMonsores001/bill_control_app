@@ -16,6 +16,10 @@ import {
   acharCabecalho, acharPosicaoInsercao, chaveDoRegistro, dataParaBr, parsearData
 } from './sheetsSync.js';
 import { julgarSuspeitas } from './sheetsIA.js';
+import { McpServer } from '@modelcontextprotocol/server';
+import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
+import { registrarFerramentas } from './mcp.js';
+import { requireMcpAuth, metadataRecurso, METADATA_PATH } from './mcpAuth.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -853,6 +857,29 @@ app.get('/api/cron/sync-planilhas', requireCronSecret, async (_req, res) => {
     res.status(500).json({ error: 'Falha no sync automatico' });
   }
 });
+
+// ==================== MCP (conector do Claude) ====================
+// Stateless: um McpServer novo por requisicao, sem sessao (serverless). A auth
+// e OAuth do Supabase; so o dono (MCP_USUARIO_ID) passa. Ver mcpAuth.js.
+app.get(METADATA_PATH, metadataRecurso);
+
+app.post('/api/mcp', requireMcpAuth, express.json({ limit: '1mb' }), async (req, res) => {
+  const server = new McpServer({ name: 'bill-control', version: '1.0.0' });
+  registrarFerramentas(server);
+  const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+  res.on('close', () => { transport.close(); server.close(); });
+  try {
+    await server.connect(transport);
+    await transport.handleRequest(req, res, req.body);
+  } catch (e) {
+    console.error('[mcp] erro:', e.message); // sem corpo da requisicao nem token
+    if (!res.headersSent) {
+      res.status(500).json({ jsonrpc: '2.0', error: { code: -32603, message: 'Erro interno' }, id: null });
+    }
+  }
+});
+
+app.all('/api/mcp', (_req, res) => res.status(405).set('Allow', 'POST').end());
 
 // Na Vercel quem serve o front e a CDN; a funcao so recebe /api.
 if (!process.env.VERCEL) {
