@@ -1,39 +1,40 @@
 import React, { useState } from 'react';
-import { Copy, Check, RefreshCw } from 'lucide-react';
+import { Copy, Check, RefreshCw, Sheet, Plug, Cloud } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import Badge from './Badge.jsx';
 
 const ESTADOS = {
-  ok: { rotulo: 'Conectado', cor: 'var(--sucesso)' },
-  atencao: { rotulo: 'Atenção', cor: 'var(--aviso)' },
-  erro: { rotulo: 'Com problema', cor: 'var(--erro)' },
-  inativo: { rotulo: 'Inativo', cor: 'var(--texto-fraco)' }
+  ok: { rotulo: 'Conectado' },
+  atencao: { rotulo: 'Atenção' },
+  erro: { rotulo: 'Com problema' },
+  inativo: { rotulo: 'Inativo' }
 };
 
 const quando = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : null);
 
 function Estado({ estado }) {
-  const { rotulo, cor } = ESTADOS[estado] || ESTADOS.inativo;
-  return <Badge cor={cor}>{rotulo}</Badge>;
+  const chave = ESTADOS[estado] ? estado : 'inativo';
+  return <span className={'pilula-int pilula-' + chave}>{ESTADOS[chave].rotulo}</span>;
 }
 
 function Linha({ titulo, detalhe, estado, extra }) {
   return (
-    <div className="flex items-start justify-between gap-3 border-t border-border py-2.5 first:border-t-0">
-      <div className="min-w-0">
-        <p className="text-sm font-medium">{titulo}</p>
-        <p className="text-xs" style={{ color: 'var(--texto-fraco)' }}>{detalhe}</p>
-        {extra ? <p className="text-xs" style={{ color: 'var(--texto-fraco)' }}>{extra}</p> : null}
+    <div className="item-int">
+      <span className={'ponto-int ponto-' + (ESTADOS[estado] ? estado : 'inativo')} aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <p className="item-int-titulo">{titulo}</p>
+        <p className="item-int-detalhe">{detalhe}</p>
+        {extra ? <p className="item-int-detalhe">{extra}</p> : null}
       </div>
       <Estado estado={estado} />
     </div>
   );
 }
 
-function Secao({ titulo, estado, children }) {
+function Secao({ titulo, estado, Icone, children }) {
   return (
-    <section className="card flex flex-col gap-1">
-      <div className="mb-1 flex items-center justify-between gap-3">
+    <section className={'card cartao-int' + (estado === 'erro' ? ' cartao-int-erro' : '')}>
+      <div className="cartao-int-cab">
+        <span className="cartao-int-icone"><Icone size={20} aria-hidden="true" /></span>
         <h3>{titulo}</h3>
         {estado ? <Estado estado={estado} /> : null}
       </div>
@@ -80,8 +81,8 @@ export default function AbaIntegracoes({ dados, falhou, verificando, onVerificar
         </Button>
       </div>
 
-      <Secao titulo="Planilhas Google" estado={planilhas.estado}>
-        <p className="text-xs" style={{ color: 'var(--texto-fraco)' }}>{planilhas.detalhe}</p>
+      <Secao titulo="Planilhas Google" estado={planilhas.estado} Icone={Sheet}>
+        <p className="item-int-detalhe">{planilhas.detalhe}</p>
         {planilhas.itens.map((p) => (
           <Linha
             key={p.id}
@@ -93,21 +94,21 @@ export default function AbaIntegracoes({ dados, falhou, verificando, onVerificar
         ))}
       </Secao>
 
-      <Secao titulo="Conector do Claude (MCP)" estado={mcp.estado}>
-        <p className="text-xs" style={{ color: 'var(--texto-fraco)' }}>{mcp.detalhe}</p>
-        <div className="mt-2 flex items-center gap-2">
-          <code className="min-w-0 flex-1 break-all rounded-md bg-muted px-2 py-1.5 text-xs">{mcp.url}</code>
+      <Secao titulo="Conector do Claude (MCP)" estado={mcp.estado} Icone={Plug}>
+        <p className="item-int-detalhe">{mcp.detalhe}</p>
+        <div className="url-int">
+          <code>{mcp.url}</code>
           <Button variant="outline" size="sm" onClick={() => copiar(mcp.url)} aria-label="Copiar endereço do conector">
             {copiado ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
             {copiado ? 'Copiado' : 'Copiar'}
           </Button>
         </div>
-        <p className="mt-1 text-xs" style={{ color: 'var(--texto-fraco)' }}>
+        <p className="item-int-detalhe">
           {ultimoAcesso ? `Último acesso do Claude: ${ultimoAcesso}` : 'O Claude ainda não acessou.'}
         </p>
       </Secao>
 
-      <Secao titulo="Serviços do servidor">
+      <Secao titulo="Serviços do servidor" Icone={Cloud}>
         {servicos.map((s) => (
           <Linha key={s.id} titulo={s.nome} detalhe={s.detalhe} estado={s.estado} />
         ))}

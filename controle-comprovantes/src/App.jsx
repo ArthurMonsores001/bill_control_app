@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useTransition } from 'react';
 import {
-  LayoutDashboard, Receipt, Plus, BarChart3, Check, LogOut, Sun, Moon, BellRing, Plug
+  LayoutDashboard, Receipt, Plus, BarChart3, Check, LogOut, Sun, Moon, BellRing, Plug, Ellipsis
 } from 'lucide-react';
 import { TIMEOUT_TOAST_MS } from './constants.js';
 import { useAutoClear } from './hooks/useAutoClear.js';
@@ -54,6 +54,16 @@ export default function App() {
   const integ = useIntegracoes(autenticado === true);
   // Aviso de conector fora do ar: dispensado vale para aquele conjunto de itens; se mudar, volta.
   const [avisoFechado, setAvisoFechado] = useState('');
+  // No celular, tema e sair ficam num menu para o cabecalho nao apertar.
+  const [menuAberto, setMenuAberto] = useState(false);
+
+  useEffect(() => {
+    if (!menuAberto) return undefined;
+    const fechar = (e) => { if (e.type === 'keydown' ? e.key === 'Escape' : !e.target.closest('.menu-mais-area')) setMenuAberto(false); };
+    document.addEventListener('pointerdown', fechar);
+    document.addEventListener('keydown', fechar);
+    return () => { document.removeEventListener('pointerdown', fechar); document.removeEventListener('keydown', fechar); };
+  }, [menuAberto]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', tema === 'dark');
@@ -167,16 +177,39 @@ export default function App() {
             </button>
             <button
               type="button"
-              className="header-btn"
+              className="header-btn header-btn-desktop"
               onClick={alternarTema}
               aria-label={tema === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
               title="Alternar tema"
             >
               {tema === 'dark' ? <Sun size={15} aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />}
             </button>
-            <button type="button" className="header-btn" onClick={fazerLogout} aria-label="Sair" title="Sair">
+            <button type="button" className="header-btn header-btn-desktop" onClick={fazerLogout} aria-label="Sair" title="Sair">
               <LogOut size={15} aria-hidden="true" />
             </button>
+            <div className="menu-mais-area">
+              <button
+                type="button"
+                className="header-btn header-btn-mais"
+                onClick={() => setMenuAberto((a) => !a)}
+                aria-label="Mais opções"
+                aria-haspopup="menu"
+                aria-expanded={menuAberto}
+              >
+                <Ellipsis size={18} aria-hidden="true" />
+              </button>
+              {menuAberto && (
+                <div className="menu-mais" role="menu">
+                  <button type="button" role="menuitem" onClick={() => { alternarTema(); setMenuAberto(false); }}>
+                    {tema === 'dark' ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+                    {tema === 'dark' ? 'Tema claro' : 'Tema escuro'}
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => { setMenuAberto(false); fazerLogout(); }}>
+                    <LogOut size={16} aria-hidden="true" /> Sair
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
           {/* Sub-abas em linha propria: dentro do bloco do titulo elas
               empurravam os botoes do cabecalho para fora da tela no celular. */}
@@ -226,7 +259,11 @@ export default function App() {
           {aba === 'dashboard' && (
             <AbaDashboard
               docs={docsSemCombustivel}
+              pendencias={pendencias}
               irParaAdicionar={() => irPara('adicionar')}
+              irParaPendencias={() => irPara('pendencias')}
+              onSincronizado={carregarDados}
+              avisar={setToast}
               categorias={categoriasMap}
               cores={coresCategorias}
             />
