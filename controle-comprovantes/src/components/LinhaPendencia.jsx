@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import { Check, X } from 'lucide-react';
-import { COR } from '../constants.js';
-import { brl, dataBr } from '../utils/formatters.js';
+import { brl, todayIso } from '../utils/formatters.js';
+import { urgencia, rotuloVencimento, inicial } from '../utils/vencimento.js';
 import { sheetsMarcarSituacao } from '../services/api.js';
-import Badge from './Badge.jsx';
 import { buttonVariants } from '@/components/ui/button';
 
 const NOVA = '__nova__';
@@ -57,30 +56,27 @@ export default function LinhaPendencia({ d, vencida, categorias, cores, onCriarC
   };
 
   const obsMudou = (obs || '') !== (d.observacao || '');
+  const hoje = todayIso();
+  // `vencida` vem do pai; sem ele a cor sai da propria data
+  const cor = vencida ? 'tomate' : urgencia(d.data, hoje);
+  const nome = d.descricao || d.beneficiario || 'Conta';
 
   return (
     <details className="border-b border-[var(--linha)] last:border-0">
-      <summary className="flex cursor-pointer list-none items-center gap-3 py-2">
-        <span
-          className="mono w-24 shrink-0 text-xs"
-          style={vencida ? { color: 'var(--erro)', fontWeight: 600 } : { color: 'var(--texto-fraco)' }}
-        >
-          {dataBr(d.data)}
+      <summary className="resumo-linha">
+        <span className={'marca-v2 marca-' + cor} aria-hidden="true">{inicial(nome)}</span>
+        <span className="conta-v2-texto">
+          <strong>{nome}{d.parcela ? `, parcela ${d.parcela}` : ''}</strong>
+          <span className={cor === 'ok' ? '' : 'tag-' + cor}>
+            {rotuloVencimento(d.data, hoje)}
+            {categorias?.[d.categoria] ? `, ${categorias[d.categoria]}` : ''}
+            {planilhaNome ? `, ${planilhaNome}` : ''}
+          </span>
         </span>
-        <span className="min-w-0 flex-1 truncate text-[13px]">
-          {d.descricao || d.beneficiario}
-          {d.parcela ? <span className="text-muted-foreground"> · {d.parcela}</span> : null}
-        </span>
-        {planilhaNome && (
-          <span className="shrink-0 text-[11px] text-muted-foreground">{planilhaNome}</span>
-        )}
-        <Badge cor={(cores && cores[d.categoria]) || COR[d.categoria] || COR.pontual}>
-          {categorias?.[d.categoria] || '—'}
-        </Badge>
-        <span className="mono shrink-0 text-[13px] font-medium">{brl(d.valor)}</span>
+        <span className="conta-v2-valor mono">{brl(d.valor)}</span>
       </summary>
 
-      <div className="flex flex-col gap-2 pb-3 pl-1 pr-1 sm:pl-24">
+      <div className="flex flex-col gap-2 pb-3 pl-1 pr-1 sm:pl-[60px]">
         {criandoCat ? (
           <div className="flex flex-wrap items-center gap-2">
             <input

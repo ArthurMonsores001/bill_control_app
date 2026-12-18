@@ -8,6 +8,7 @@ import { StatCard } from './StatCard.jsx';
 import PainelPlanilha from './PainelPlanilha.jsx';
 import FormNovaConta from './FormNovaConta.jsx';
 import LinhaPendencia from './LinhaPendencia.jsx';
+import SemanaVencimentos from './SemanaVencimentos.jsx';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 import { buttonVariants } from '@/components/ui/button';
 
@@ -75,6 +76,8 @@ export default function AbaPendencias({ pendencias, docs = [], categorias, cores
   const [criando, setCriando] = useState(false);
   const [novaConta, setNovaConta] = useState(false);
   const [fCategoria, setFCategoria] = useState('todos');
+  // null: todas; 'atrasadas'; ou uma data ISO da faixa de 7 dias
+  const [fDia, setFDia] = useState(null);
 
   const carregar = React.useCallback(async () => {
     try {
@@ -133,6 +136,13 @@ export default function AbaPendencias({ pendencias, docs = [], categorias, cores
       hoje
     };
   }, [lista, modoPago]);
+
+  const visiveis = useMemo(() => {
+    if (modoPago || !fDia) return ag.ordenadas;
+    if (fDia === 'atrasadas') return ag.ordenadas.filter((d) => d.data && d.data < ag.hoje);
+    return ag.ordenadas.filter((d) => d.data === fDia);
+  }, [ag, modoPago, fDia]);
+  const somaVisiveis = visiveis.reduce((s, d) => s + (d.valor || 0), 0);
 
   const aposMudanca = () => { carregar(); onSincronizado(); };
 
@@ -271,9 +281,19 @@ export default function AbaPendencias({ pendencias, docs = [], categorias, cores
             </div>
           )}
 
+          {!modoPago && (
+            <SemanaVencimentos lista={ag.ordenadas} hoje={ag.hoje} selecionado={fDia} onSelecionar={setFDia} />
+          )}
+
           <div className="card flex flex-col gap-1.5">
-            <h3>{modoPago ? 'Pagamentos' : 'Próximos vencimentos'}</h3>
-            {ag.ordenadas.map((d) => modoPago ? (
+            <div className="flex items-baseline justify-between gap-3">
+              <h3>{modoPago ? 'Pagamentos' : 'Próximos vencimentos'}</h3>
+              {fDia ? <span className="mono text-sm font-semibold">{brl(somaVisiveis)}</span> : null}
+            </div>
+            {!modoPago && visiveis.length === 0 ? (
+              <p className="resumo-vazio">Nenhuma conta neste dia. Toque no dia de novo para ver todas.</p>
+            ) : null}
+            {visiveis.map((d) => modoPago ? (
               <div key={d.id} className="flex items-center gap-3 py-1.5 text-sm">
                 <span className="mono text-xs text-muted-foreground">{dataBr(d.data)}</span>
                 <span className="flex-1 truncate">{d.beneficiario || d.descricao || planilhaAtiva?.nome}</span>

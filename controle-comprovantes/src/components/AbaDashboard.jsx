@@ -7,10 +7,11 @@ import { FORMAS, CATEGORIAS, PERFIS, CINZA_GRAFICO } from '../constants.js';
 import { buttonVariants } from '@/components/ui/button';
 import { brl, compacto, todayIso, monthKey, monthLabel } from '../utils/formatters.js';
 import { StatCard } from './StatCard.jsx';
+import ResumoMes from './ResumoMes.jsx';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
-export default function AbaDashboard({ docs, irParaAdicionar, categorias, cores }) {
+export default function AbaDashboard({ docs, pendencias = [], irParaAdicionar, irParaPendencias, onSincronizado, avisar, categorias, cores }) {
   const cats = categorias || CATEGORIAS;
   const [fMes, setFMes] = useState('todos');
   const [fPerfil, setFPerfil] = useState('todos');
@@ -100,6 +101,14 @@ export default function AbaDashboard({ docs, irParaAdicionar, categorias, cores 
 
   return (
     <div className="aba">
+      <ResumoMes
+        docs={docs}
+        pendencias={pendencias}
+        onSincronizado={onSincronizado}
+        avisar={avisar}
+        irParaPendencias={irParaPendencias}
+      />
+
       <div className="filtros-dashboard" aria-label="Filtros do dashboard">
         <div className="filtros-dashboard-titulo">
           <SlidersHorizontal size={15} strokeWidth={1.8} />
