@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useTransition } from 'react';
 import {
-  LayoutDashboard, Receipt, Plus, BarChart3, Check, LogOut, Sun, Moon, BellRing
+  LayoutDashboard, Receipt, Plus, BarChart3, Check, LogOut, Sun, Moon, BellRing, Plug
 } from 'lucide-react';
 import { TIMEOUT_TOAST_MS } from './constants.js';
 import { useAutoClear } from './hooks/useAutoClear.js';
 import { useDados } from './hooks/useDados.js';
+import { useIntegracoes } from './hooks/useIntegracoes.js';
 import LoginScreen from './components/LoginScreen.jsx';
 import AbaDashboard from './components/AbaDashboard.jsx';
 import AbaAdicionar from './components/AbaAdicionar.jsx';
@@ -12,6 +13,7 @@ import AbaChat from './components/AbaChat.jsx';
 import AbaDespesas from './components/AbaDespesas.jsx';
 import AbaPendencias from './components/AbaPendencias.jsx';
 import AbaNotificacoes from './components/AbaNotificacoes.jsx';
+import AbaIntegracoes from './components/AbaIntegracoes.jsx';
 import AbaHistorico from './components/AbaHistorico.jsx';
 import AbaCombustivel from './components/AbaCombustivel.jsx';
 import './app.css';
@@ -49,6 +51,9 @@ export default function App() {
   const [tema, setTema] = useState(() => localStorage.getItem('tema') || 'dark');
   const dados = useDados(setToast);
   const { carregarDados } = dados;
+  const integ = useIntegracoes(autenticado === true);
+  // Aviso de conector fora do ar: dispensado vale para aquele conjunto de itens; se mudar, volta.
+  const [avisoFechado, setAvisoFechado] = useState('');
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', tema === 'dark');
@@ -99,7 +104,9 @@ export default function App() {
 
   const grupo = NAV.find((g) => g.abas.some((a) => a.id === abaNav));
   const abaAtual = grupo?.abas.find((a) => a.id === abaNav);
-  const titulo = abaAtual?.rotulo || 'Notificações';
+  const titulo = abaAtual?.rotulo || (abaNav === 'integracoes' ? 'Integrações' : 'Notificações');
+  const comErro = integ.problemas.filter((p) => p.estado === 'erro').map((p) => p.nome);
+  const chaveAviso = comErro.join('|');
   const contagem = { despesas: docs.length, pendencias: pendencias.length };
 
   return (
@@ -150,6 +157,16 @@ export default function App() {
             </button>
             <button
               type="button"
+              className={'header-btn' + (abaNav === 'integracoes' ? ' header-btn-ativo' : '')}
+              onClick={() => { irPara('integracoes'); integ.verificarAgora(); }}
+              aria-label={integ.problemas.length > 0 ? `Integrações, ${integ.problemas.length} com problema` : 'Integrações'}
+              title="Integrações"
+            >
+              <Plug size={15} aria-hidden="true" />
+              {integ.problemas.length > 0 ? <span className="header-badge" aria-hidden="true">{integ.problemas.length}</span> : null}
+            </button>
+            <button
+              type="button"
               className="header-btn"
               onClick={alternarTema}
               aria-label={tema === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
@@ -183,6 +200,14 @@ export default function App() {
             </div>
           ) : null}
         </header>
+
+        {comErro.length > 0 && chaveAviso !== avisoFechado && (
+          <div className="migration-banner integracao-banner" role="alert">
+            <span>Integração com problema: {comErro.join(', ')}.</span>
+            <button type="button" onClick={() => irPara('integracoes')}>Ver</button>
+            <button type="button" className="migration-close" onClick={() => setAvisoFechado(chaveAviso)} aria-label="Fechar aviso">×</button>
+          </div>
+        )}
 
         {temDadosLocais && (
           <div className="migration-banner">
@@ -254,6 +279,14 @@ export default function App() {
               cores={coresCategorias}
               onCriarCategoria={criarCategoria}
               onEditar={editarDespesa}
+            />
+          )}
+          {aba === 'integracoes' && (
+            <AbaIntegracoes
+              dados={integ.dados}
+              falhou={integ.falhou}
+              verificando={integ.verificando}
+              onVerificar={integ.verificarAgora}
             />
           )}
           {aba === 'historico' && (

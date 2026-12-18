@@ -75,3 +75,6 @@ export async function buscarDados() {
     cats: Array.isArray(categorias) ? categorias : []
   };
 }
+// ── integracoes (planilhas, conector do Claude, servicos) ──
+export const buscarIntegracoes = (forcar = false) =>
+  fetch('/api/integracoes' + (forcar ? '?forcar=1' : '')).then(jsonOuErro);

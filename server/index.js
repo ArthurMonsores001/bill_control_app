@@ -20,6 +20,7 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { registrarFerramentas } from './mcp.js';
 import { requireMcpAuth, metadataRecurso, METADATA_PATH } from './mcpAuth.js';
+import { statusIntegracoes, registrarAcessoMcp } from './integracoes.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -739,6 +740,10 @@ async function aplicarDiff(planilha, diff, { comRemocoes, padroes = {}, porLinha
     // partir dai a sync nunca mais encosta neles. `padroes` vale para o lote,
     // `porLinha` sobrescreve caso a caso (chaveado por origem_chave).
     // planilha traz o proprio padrao; quem chamou pode sobrescrever no lote
+    // Alimenta a tela de Integracoes ("ultima sincronizacao"). Na transacao: se
+    // o diff falhar e der rollback, a data nao avanca.
+    await db.prepare('UPDATE planilhas SET sincronizado_em = ? WHERE id = ?').run(new Date().toISOString(), planilha.id);
+
     for (const r of diff.novas) {
       const dela = porLinha[r.origem_chave] || {};
       await inserir.run({
@@ -863,11 +868,22 @@ app.get('/api/cron/sync-planilhas', requireCronSecret, async (_req, res) => {
 // e OAuth do Supabase; so o dono (MCP_USUARIO_ID) passa. Ver mcpAuth.js.
 app.get(METADATA_PATH, metadataRecurso);
 
+// Tela "Integracoes": estado de planilhas, conector do Claude e servicos externos.
+app.get('/api/integracoes', requireAuth, async (req, res) => {
+  try {
+    res.json(await statusIntegracoes({ forcar: req.query.forcar === '1' }));
+  } catch (e) {
+    console.error('integracoes:', e.message);
+    res.status(500).json({ error: 'Falha ao verificar integrações' });
+  }
+});
+
 app.post('/api/mcp', requireMcpAuth, express.json({ limit: '1mb' }), async (req, res) => {
   const server = new McpServer({ name: 'bill-control', version: '1.0.0' });
   registrarFerramentas(server);
   const transport = new NodeStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   res.on('close', () => { transport.close(); server.close(); });
+  registrarAcessoMcp().catch(() => {}); // so alimenta a tela de Integracoes
   try {
     await server.connect(transport);
     await transport.handleRequest(req, res, req.body);
