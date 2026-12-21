@@ -545,7 +545,7 @@ html.dark select option { background: var(--surface); color: var(--texto); }
   border: 1px solid; border-radius: 999px;
   padding: 2px 8px; white-space: nowrap;
 }
-.perfil-select { font-size: 11.5px; padding: 3px 6px; border: 1px solid var(--linha); border-radius: 6px; background: transparent; cursor: pointer; max-width: 140px; flex-shrink: 0; }
+.perfil-select { min-height: 24px; font-size: 11.5px; padding: 3px 6px; border: 1px solid var(--linha); border-radius: 6px; background: transparent; cursor: pointer; max-width: 140px; flex-shrink: 0; }
 .perfil-select:focus { outline: none; border-color: var(--foco); }
 .despesa-data { font-size: 12px; color: var(--texto-fraco); width: 78px; text-align: right; flex-shrink: 0; }
 .despesa-valor { font-weight: 600; color: var(--ink); min-width: 105px; text-align: right; flex-shrink: 0; }
@@ -1037,6 +1037,7 @@ html.dark select option { background: var(--surface); color: var(--texto); }
   .busca-input { min-height: 44px; }
   .btn-exportar { font-size: 13.5px; }
   .filtros-dashboard-limpar { width: 44px; height: 44px; }
+  .opcoes-despesas [data-slot="select-item"] { min-height: 44px; }
   .login-tema { width: 44px; min-width: 44px; height: 44px; }
   .migration-banner { flex-wrap: wrap; padding: 10px 18px; }
   /* iOS da zoom na pagina ao focar campo com fonte menor que 16px */
@@ -1233,6 +1234,7 @@ html.dark select option { background: var(--surface); color: var(--texto); }
     font-weight: 700;
     font-size: 16px;
   }
+  html.dark .despesa-avatar { color: var(--ink); }
   .despesa-info { grid-column: 2; grid-row: 1; }
   .despesa-titulo { font-size: 15px; font-weight: 600; }
   .despesa-valor { grid-column: 3 / -1; grid-row: 1; margin: 0; font-size: 16px; }
@@ -1444,6 +1446,7 @@ html.dark select option { background: var(--surface); color: var(--texto); }
 .duplas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; }
 .dupla { background: var(--hero-2); border-radius: 18px; padding: 12px 14px; }
 .dupla small { display: block; font-size: 13.5px; color: var(--hero-fraco); }
+html.dark .dupla small { color: var(--accent-foreground); }
 .dupla b { font-size: 18px; font-weight: 700; }
 .dupla-alerta b { color: #FFB4A6; }
 .resumo-folha { background: var(--card); border-radius: 28px; padding: 16px; }
@@ -1575,6 +1578,7 @@ button.marca-v2 { cursor: pointer; }
   .tab .tab-badge, .tab-ativa .tab-badge { top: 6px; right: 8px; left: auto; transform: none; background: var(--tomate); color: #fff; }
   .tab-fab, .tab-fab.tab-ativa, .tab-fab:hover, .tab-fab.tab-ativa:hover { flex: 0 0 64px; background: none; }
   .tab-fab svg { background: #fff; color: var(--barra); box-shadow: none; }
+  html.dark .tab .tab-badge { color: var(--background); }
   .tab-fab span:not(.tab-badge) { display: block; }
 }
 @media (max-width: 480px) {

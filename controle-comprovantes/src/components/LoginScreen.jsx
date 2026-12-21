@@ -61,7 +61,7 @@ export default function LoginScreen({ onLogin, tema, onAlternarTema }) {
               type="submit"
               size="lg"
               disabled={carregando || !senha}
-              className="h-11 text-base font-semibold disabled:opacity-100 disabled:bg-muted disabled:text-muted-foreground"
+              className="min-h-[44px] text-base font-semibold disabled:opacity-100 disabled:bg-muted disabled:text-muted-foreground"
             >
               {carregando ? 'Entrando…' : 'Entrar'}
             </Button>

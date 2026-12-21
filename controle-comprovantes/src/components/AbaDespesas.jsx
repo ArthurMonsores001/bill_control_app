@@ -104,7 +104,7 @@ export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cor
               <CreditCard size={14} className="text-muted-foreground" />
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent className="opcoes-despesas">
               <SelectItem value="todas">Todas as formas</SelectItem>
               {['pix', 'cartao', 'boleto', 'debito', 'dinheiro'].map((k) => (
                 <SelectItem key={k} value={k}>{FORMAS[k]}</SelectItem>
@@ -116,7 +116,7 @@ export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cor
               <Tag size={14} className="text-muted-foreground" />
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent className="opcoes-despesas">
               <SelectItem value="todas">Todas as categorias</SelectItem>
               {Object.keys(cats).map((k) => (
                 <SelectItem key={k} value={k}>{cats[k]}</SelectItem>
@@ -128,7 +128,7 @@ export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cor
               <CalendarDays size={14} className="text-muted-foreground" />
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent className="opcoes-despesas">
               <SelectItem value="todos">Todos os meses</SelectItem>
               {mesesDisponiveis.map((k) => (
                 <SelectItem key={k} value={k}>{monthLabel(k)}</SelectItem>
@@ -140,7 +140,7 @@ export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cor
               <UserRound size={14} className="text-muted-foreground" />
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent className="opcoes-despesas">
               <SelectItem value="todos">Todos os perfis</SelectItem>
               {Object.keys(PERFIS).map((k) => (
                 <SelectItem key={k} value={k}>{PERFIS[k]}</SelectItem>
@@ -153,7 +153,7 @@ export default function AbaDespesas({ docs, onExcluir, onEditar, categorias, cor
                 <Layers size={14} className="text-muted-foreground" />
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className="opcoes-despesas">
                 <SelectItem value="todas">Todas as origens</SelectItem>
                 <SelectItem value="manual">Digitadas à mão</SelectItem>
                 {planilhas.map((p) => (
