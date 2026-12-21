@@ -913,7 +913,6 @@ html.dark select option { background: var(--surface); color: var(--texto); }
 .page-heading { min-width: 0; }
 .subtabs-linha { flex: 1 1 100%; min-width: 0; }
 .app-shell-chat .subtabs-linha { display: none; }
-.login-tema { position: absolute; top: calc(16px + env(safe-area-inset-top)); right: 16px; }
 .header-meta { display: inline-flex; align-items: center; gap: 6px; }
 .header-btn {
   position: relative;
