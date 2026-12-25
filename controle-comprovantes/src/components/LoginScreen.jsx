@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Moon, Sun } from 'lucide-react';
@@ -38,6 +38,19 @@ export default function LoginScreen({ onLogin, tema, onAlternarTema }) {
         <CardHeader>
           <CardTitle>Controle de Comprovantes</CardTitle>
           <CardDescription>Digite a senha para continuar.</CardDescription>
+          {onAlternarTema ? (
+            <CardAction>
+              <button
+                type="button"
+                className="header-btn login-tema"
+                onClick={onAlternarTema}
+                aria-label={tema === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
+                title="Alternar tema"
+              >
+                {tema === 'dark' ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+              </button>
+            </CardAction>
+          ) : null}
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="flex flex-col gap-3">
@@ -61,24 +74,13 @@ export default function LoginScreen({ onLogin, tema, onAlternarTema }) {
               type="submit"
               size="lg"
               disabled={carregando || !senha}
-              className="h-11 text-base font-semibold disabled:opacity-100 disabled:bg-muted disabled:text-muted-foreground"
+              className="min-h-[44px] text-base font-semibold disabled:opacity-100 disabled:bg-muted disabled:text-muted-foreground"
             >
               {carregando ? 'Entrando…' : 'Entrar'}
             </Button>
           </form>
         </CardContent>
       </Card>
-      {onAlternarTema ? (
-        <button
-          type="button"
-          className="header-btn login-tema"
-          onClick={onAlternarTema}
-          aria-label={tema === 'dark' ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
-          title="Alternar tema"
-        >
-          {tema === 'dark' ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
-        </button>
-      ) : null}
     </div>
   );
 }
