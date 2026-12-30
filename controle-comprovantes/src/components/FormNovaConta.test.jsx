@@ -77,3 +77,22 @@ it('não envia valor inválido', async () => {
   screen.getByText(/Valor inválido/);
   expect(sheetsAdicionar).not.toHaveBeenCalled();
 });
+
+it('mantém os campos conhecidos editados na troca e descarta os extras', async () => {
+  sheetsColunas.mockResolvedValue({ ...info, colunas: [
+    ...info.colunas, { campo: 'extra2', nome: 'Nota', col: 2, extra: true }
+  ] });
+  render(<FormNovaConta planilhas={planilhas} inicial={{ valor: 12 }} />);
+  fireEvent.change(await screen.findByLabelText('Valor'), { target: { value: '35,90' } });
+  fireEvent.change(screen.getByLabelText('Nota'), { target: { value: 'apenas A' } });
+  fireEvent.change(screen.getByLabelText('Planilha'), { target: { value: 'b' } });
+  expect((await screen.findByLabelText('Valor')).value).toBe('35,90');
+  expect(screen.getByLabelText('Nota').value).toBe('');
+});
+
+it('não avisa que a conta entra paga quando Situação tem fórmula', async () => {
+  sheetsColunas.mockResolvedValue({ ...info, temSituacao: true });
+  render(<FormNovaConta planilhas={planilhas} inicial={{ data: '2027-02-01', valor: 25 }} />);
+  await screen.findByText(/Situação sem fórmula/);
+  expect(screen.queryByText(/entra como paga/)).toBeNull();
+});

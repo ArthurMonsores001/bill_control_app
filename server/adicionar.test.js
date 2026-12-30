@@ -52,7 +52,8 @@ const simular = (completas) => lerAbas.mockResolvedValue([{
 
 describe('POST /api/sheets/:id/adicionar', () => {
   it('grava na posicao cronologica e registra no banco', async () => {
-    simular(ABA);
+    const completas = [...ABA.slice(0, 3), ['=TEXT(B4;"mmmm")']];
+    lerAbas.mockResolvedValue([{ titulo: 'Página1', linhas: ABA, completas }]);
     const res = await post({ data: '2026-11-04', beneficiario: 'Loja X', valor: 100, parcela: '1/3', descricao: 'Boleto' });
     expect(res.status).toBe(200);
     expect((await res.json())).toMatchObject({ ok: true, aba: 'Página1', linha: 3 });
@@ -76,13 +77,13 @@ describe('POST /api/sheets/:id/adicionar', () => {
     expect(gravarLinha.mock.calls.length).toBe(antes);
   });
 
-  it('preserva até a linha que tem apenas um erro de fórmula', async () => {
+  it('data maior que todas usa a linha livre, sem inserir', async () => {
     const res = await post({ data: '2027-01-10', beneficiario: 'Loja Y', valor: 5, status: 'pago' });
     expect(res.status).toBe(200);
     const [, , linha, celulas, inserir] = gravarLinha.mock.calls.at(-1);
-    expect([linha, inserir]).toEqual([4, true]);
+    expect([linha, inserir]).toEqual([4, false]);
     expect(celulas[5]).toBe('Pago!');
-    expect(celulas[0]).toBe('janeiro');
+    expect(celulas[0]).toBeUndefined();
   });
 
   it('400 com dados invalidos, sem tocar na planilha', async () => {
@@ -118,7 +119,7 @@ describe('cadastro conforme o cabeçalho', () => {
   });
 
   it('sugere a segunda linha, confirma uma vez e rejeita mudança antes de gravar', async () => {
-    const linhas = [['Título'], ['Loja', 'Detalhe', 'Mês', 'Total'], ['', '', '', '=1+1']];
+    const linhas = [['Título'], ['Loja', 'Detalhe', 'Mês', 'Total'], ['', '', '', '=ARRAYFORMULA(A3:A)']];
     simular(linhas);
     const info = await colunas();
     expect(info).toMatchObject({ confirmar: true, linha: 2 });
@@ -208,4 +209,44 @@ it('não grava com cabeçalho automático trocado ou versão ausente', async () 
 it('protege a leitura de colunas sem sessão', async () => {
   const r = await fetch(`${baseUrl}/api/sheets/${planilhaId}/colunas`, { method: 'POST' });
   expect(r.status).toBe(401);
+});
+
+describe('fórmulas e escolha de aba', () => {
+  it('mantém Valor com soma no total e Vencimento com fórmula isolada', async () => {
+    simular([CAB, ['', '=TODAY()', 'Teste', 10], ['', '', '', '=SUM(D2:D2)', '', 'Totalizador']]);
+    const info = await colunas();
+    expect(info.colunas.map((c) => c.campo)).toEqual(expect.arrayContaining(['valor', 'data']));
+  });
+
+  it('omite fórmulas repetidas e matriciais, sem omitir colunas mistas', async () => {
+    simular([['Data', 'Valor', 'Taxa', 'Saldo', 'Nota'],
+      ['', '', '=B2*2', '=ARRAYFORMULA(B2:B)', '=A2'],
+      ['', '', '=B3*2', '', '=A3'], ['', '', '', '', 'digitada']]);
+    expect((await colunas()).colunas.map((c) => c.nome)).toEqual(['Data', 'Valor', 'Nota']);
+  });
+
+  it('prefere mais campos conhecidos e desempata pela ordem das abas', async () => {
+    const abas = [['Data', 'Valor', 'Outro'], CAB, CAB].map((cab, n) => ({
+      titulo: 'Aba ' + n, completas: [cab], linhas: [cab]
+    }));
+    lerAbas.mockResolvedValue(abas);
+    expect((await colunas()).aba).toBe('Aba 1');
+  });
+
+  it('ignora fórmula arrastada e caixa desmarcada sem pular dados após H', async () => {
+    const fim = [];
+    fim[26] = 'preservar';
+    const modelo = Array.from({ length: 300 }, (_, n) => ['=TEXT(B' + (n + 4) + ';"mmmm")', '', '', '', '', '', '', '', false]);
+    simular([CAB, ['janeiro', '01/01/2028'], fim, ...modelo]);
+    await colunas({ confirmar: (await colunas()).versao });
+    expect((await post({ beneficiario: 'Exemplo' })).status).toBe(200);
+    expect(gravarLinha.mock.calls.at(-1).slice(2)).toEqual([4, { 2: "'Exemplo", 5: 'Aberto!' }, false]);
+    expect((await post({ data: '2028-03-01' })).status).toBe(200);
+    expect(gravarLinha.mock.calls.at(-1).slice(2)).toEqual([3, { 0: 'março', 1: '2028-03-01', 5: 'Aberto!' }, true]);
+  });
+
+  it('aceita cabeçalho numérico formatado sem confundir com troca de coluna', async () => {
+    lerAbas.mockResolvedValue([{ titulo: 'Aba', completas: [['Data', 'Valor', 45292]], linhas: [['Data', 'Valor', '01/01/2024']] }]);
+    expect((await colunas()).colunas[2].nome).toBe('01/01/2024');
+  });
 });

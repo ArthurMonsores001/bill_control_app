@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { acharCabecalho, acharPosicaoInsercao, mapearColunas, dataParaBr, parsearData, parsearAba } from './sheetsSync.js';
+import { acharCabecalho, acharPosicaoInsercao, mapearColunas, dataParaBr, parsearData, parsearAba, parsearSituacao } from './sheetsSync.js';
 
 const campos = {
   vencimento: 'data', valor: 'valor', loja: 'beneficiario',
@@ -7,7 +7,44 @@ const campos = {
 };
 const meses = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 const formula = (v) => typeof v === 'string' && v.startsWith('=');
-const ocupada = (linha) => linha.some((v) => v != null && v !== '');
+const digitado = (v) => v != null && v !== '' && v !== false && !formula(v);
+const ocupada = (linha) => linha.some(digitado);
+
+function abaPadrao(abas) {
+  let melhor;
+  let pontos = -1;
+  for (const aba of abas) {
+    const cab = acharCabecalho(aba.linhas);
+    if (cab.erro) continue;
+    const { indices } = mapearColunas(aba.completas[cab.indiceCabecalho], []);
+    const conhecidos = Object.keys(campos).filter((k) => k in indices).length;
+    if (conhecidos > pontos) {
+      melhor = aba;
+      pontos = conhecidos;
+    }
+  }
+  return melhor;
+}
+
+function colunasCalculadas(linhas, i, indices) {
+  const calculadas = new Set();
+  const manuais = new Set();
+  const contagem = new Map();
+  linhas.slice(i).forEach((linha, n) => {
+    if (parsearSituacao(linha[indices.situacao]) === 'ignorar') return;
+    linha.forEach((v, col) => {
+      if (formula(v)) {
+        if (!n || /^=\s*ARRAYFORMULA\s*\(/i.test(v)) calculadas.add(col);
+        else contagem.set(col, (contagem.get(col) || 0) + 1);
+      } else if (n && digitado(v)) manuais.add(col);
+    });
+  });
+  // ponytail: sem metadados de coluna, exigir repetição e ausência de entradas manuais.
+  for (const [col, total] of contagem) {
+    if (total >= 2 && !manuais.has(col)) calculadas.add(col);
+  }
+  return calculadas;
+}
 
 function exigir(ok, mensagem, status = 400) {
   if (!ok) throw Object.assign(new Error(mensagem), { status });
@@ -28,7 +65,7 @@ function sugerir(abas) {
 
 export function lerCadastro(planilha, abas, escolha) {
   const salvo = JSON.parse(planilha.cabecalho || 'null');
-  const padrao = abas.find((a) => !acharCabecalho(a.linhas).erro);
+  const padrao = abaPadrao(abas);
   let aba, i;
   const alvo = escolha || salvo;
   if (alvo && abas.some((a) => a.titulo === alvo.aba)) {
@@ -46,17 +83,14 @@ export function lerCadastro(planilha, abas, escolha) {
   // O cadastro consulta fórmulas e valores formatados separadamente.
   // Se uma coluna mudou entre as leituras, não misture os dois mapas.
   const formatado = aba.linhas[i] || [];
-  const iguais = Array.from({ length: 8 }, (_, col) => formula(cab[col]) ||
+  const iguais = Array.from({ length: 8 }, (_, col) => formula(cab[col]) || typeof cab[col] === 'number' ||
     String(cab[col] ?? '') === String(formatado[col] ?? ''));
   exigir(iguais.every(Boolean), 'Cabeçalho alterado. Recarregue as colunas.', 409);
   const { indices } = mapearColunas(cab, []);
-  const calculadas = new Set();
-  aba.completas.slice(i).forEach((linha) => linha.forEach((v, col) => {
-    if (formula(v)) calculadas.add(col);
-  }));
+  const calculadas = colunasCalculadas(aba.completas, i, indices);
   const colunas = [];
   cab.forEach((v, col) => {
-    const nome = String(v ?? '').trim();
+    const nome = String((typeof v === 'number' && formatado[col]) || v || '').trim();
     const tipo = Object.keys(indices).find((k) => indices[k] === col);
     if (!nome || calculadas.has(col) || tipo === 'mes') return;
     const campo = campos[tipo] || 'extra' + col;
@@ -122,10 +156,11 @@ export function prepararLinha({ aba, indices, info }, b, id) {
   exigir(!registro || !info.situacaoFora, 'Mova Situação para uma coluna de A até H.', 422);
   const linha = data && indices.vencimento < 8
     ? acharPosicaoInsercao(aba.linhas, info.linha - 1, indices, data).linha
-    : aba.completas.findLastIndex(ocupada) + 2;
+    : Math.max(info.linha - 1, aba.completas.findLastIndex(ocupada)) + 2;
   const alvo = aba.completas[linha - 1];
-  const inserir = !alvo || ocupada(alvo);
-  if (data && inserir && 'mes' in indices && !aba.completas.some((l) => formula(l[indices.mes]))) {
+  // Uma fórmula isolada na célula de destino também precisa ser preservada.
+  const inserir = !alvo || ocupada(alvo) || Object.keys(celulas).some((col) => formula(alvo[col]));
+  if (data && inserir && 'mes' in indices) {
     celulas[indices.mes] = meses[Number(data.slice(5, 7)) - 1];
   }
   return { registro, linha, inserir, celulas };

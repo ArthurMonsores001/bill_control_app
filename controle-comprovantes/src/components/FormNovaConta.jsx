@@ -6,11 +6,19 @@ import { buttonVariants } from '@/components/ui/button';
 const nomes = { data: 'Vencimento', beneficiario: 'Loja', valor: 'Valor', parcela: 'Parcela', descricao: 'Observação', status: 'Situação' };
 
 export default function FormNovaConta({ planilhas, planilhaId, ...props }) {
+  const inicial = props.inicial || {};
+  const [f, setF] = useState({
+    data: inicial.data || '', beneficiario: inicial.beneficiario || '',
+    valor: inicial.valor != null ? String(inicial.valor).replace('.', ',') : '',
+    parcela: inicial.parcela || '', descricao: [inicial.descricao, inicial.observacao].filter(Boolean).join(' · '),
+    status: inicial.status === 'pago' ? 'pago' : 'pendente'
+  });
   const [id, selecionar] = useState(planilhaId);
+  useEffect(() => selecionar(planilhaId), [planilhaId]);
   const [salvando, setSalvando] = useState(false);
   const planilha = planilhas?.find((p) => p.id === id) || planilhas?.[0];
   return (
-    <div className="revisao break-words">
+    <div className="revisao break-words flex flex-col gap-2">
       {planilhas?.length > 1 && (
         <label className="field">
           <span>Planilha</span>
@@ -20,7 +28,7 @@ export default function FormNovaConta({ planilhas, planilhaId, ...props }) {
         </label>
       )}
       {planilha
-        ? <Campos key={planilha.id} planilha={planilha} salvando={salvando} setSalvando={setSalvando} {...props} />
+        ? <Campos key={planilha.id} f={f} setF={setF} planilha={planilha} salvando={salvando} setSalvando={setSalvando} {...props} />
         : <p>Ligue uma planilha em Contas &gt; Pendências.</p>}
       <button type="button" className={buttonVariants({ variant: 'outline' })} onClick={props.onDescartar} disabled={salvando}>
         Cancelar
@@ -29,13 +37,7 @@ export default function FormNovaConta({ planilhas, planilhaId, ...props }) {
   );
 }
 
-function Campos({ inicial = {}, planilha, salvando, setSalvando, onSalvo }) {
-  const [f, setF] = useState({
-    data: inicial.data || '', beneficiario: inicial.beneficiario || '',
-    valor: inicial.valor != null ? String(inicial.valor).replace('.', ',') : '',
-    parcela: inicial.parcela || '', descricao: [inicial.descricao, inicial.observacao].filter(Boolean).join(' · '),
-    status: inicial.status === 'pago' ? 'pago' : 'pendente'
-  });
+function Campos({ f, setF, inicial = {}, planilha, salvando, setSalvando, onSalvo }) {
   const [info, setInfo] = useState(null);
   const [erro, setErro] = useState('');
   const [consulta, consultar] = useState({});
@@ -86,7 +88,7 @@ function Campos({ inicial = {}, planilha, salvando, setSalvando, onSalvo }) {
 
   const tem = (k) => colunas.some((c) => c.campo === k);
   const faltam = ['data', 'valor'].filter((k) => !colunas.some((c) => c.campo === k && !c.extra && f[k].trim()));
-  const motivo = faltam.length ? 'falta ' + faltam.map((k) => nomes[k]).join(' e ') + ' entre A e H'
+  const motivo = faltam.length ? (faltam.length > 1 ? 'faltam ' : 'falta ') + faltam.map((k) => nomes[k]).join(' e ') + ' entre A e H'
     : !info.sincronizavel ? 'o cabeçalho está fora da leitura do app' : '';
   const bloqueio = !motivo && info.temSituacao && (info.situacaoFora || !tem('status'));
   const ausentes = Object.keys(nomes).filter((k) => !tem(k) && (k === 'status' ? inicial.status : f[k]));
@@ -138,7 +140,7 @@ function Campos({ inicial = {}, planilha, salvando, setSalvando, onSalvo }) {
       </div>
       {!colunas.length && <p>Sem campos editáveis em {planilha.nome}.</p>}
       {!!ausentes.length && <p>Dados que não serão salvos em {planilha.nome}: {ausentes.map((k) => nomes[k]).join(', ')}.</p>}
-      {!!extras.length && <p>Só na planilha: {extras.map((c) => c.nome).join(', ')}. Para o app ler campos reconhecidos, mova-os para A até H.</p>}
+      {!!extras.length && <p>Só na planilha: {extras.map((c) => c.nome).join(', ')}. Campos não reconhecidos são salvos como texto. Para o app ler campos reconhecidos, mova-os para A até H.</p>}
       {motivo && <p role="status">Esta conta ficará só na planilha porque {motivo}.</p>}
       {!motivo && !info.temSituacao && <p>Sem coluna Situação, a conta entra como paga.</p>}
       {bloqueio && <p role="alert">Use uma coluna Situação sem fórmula de A até H em {planilha.nome}.</p>}

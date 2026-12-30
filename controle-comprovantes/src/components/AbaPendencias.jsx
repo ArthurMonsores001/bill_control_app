@@ -215,7 +215,6 @@ export default function AbaPendencias({ pendencias, docs = [], categorias, cores
         <div className="card flex flex-col gap-3">
           <span className="text-sm font-medium">Nova conta{estado.planilhas.length === 1 && ' em ' + planilhaAtiva.nome}</span>
           <FormNovaConta
-            key={planilhaAtiva.id}
             planilhas={estado.planilhas}
             planilhaId={planilhaAtiva.id}
             onSalvo={({ mensagem }) => { setNovaConta(false); avisar(mensagem); aposMudanca(); }}
