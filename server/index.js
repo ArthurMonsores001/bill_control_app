@@ -12,9 +12,9 @@ import { PgStore, limparRateLimitVencido } from './rateLimitStore.js';
 import { salvarImagem, localizarImagem, apagarImagens, idValido } from './imagens.js';
 import { lerAbas, configurado, limparId, atualizarCelula, gravarLinha } from './sheets.js';
 import {
-  parsearPlanilha, calcularDiff, acharDuplicatasInternas, PADROES,
-  acharCabecalho, acharPosicaoInsercao, chaveDoRegistro, dataParaBr, parsearData
+  parsearPlanilha, calcularDiff, acharDuplicatasInternas, PADROES
 } from './sheetsSync.js';
+import { lerCadastro, prepararLinha } from './cadastro.js';
 import { julgarSuspeitas } from './sheetsIA.js';
 import { McpServer } from '@modelcontextprotocol/server';
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
@@ -454,7 +454,7 @@ function erroSheets(e, res) {
 
 app.get('/api/planilhas', requireAuth, async (_req, res) => {
   try {
-    const linhas = await db.prepare('SELECT * FROM planilhas ORDER BY nome').all();
+    const linhas = await db.prepare('SELECT id, nome, sheet_id, perfil, categoria, sincronizado_em FROM planilhas ORDER BY nome').all();
     res.json({ configurado: configurado(), planilhas: linhas || [] });
   } catch (e) {
     console.error('listar planilhas:', e);
@@ -593,65 +593,43 @@ app.put('/api/sheets/despesas/:id/situacao', requireAuth, express.json(), async 
   }
 });
 
-const MESES_PT = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+async function obterCadastro(req) {
+  const planilha = await acharPlanilha(req.params.id);
+  const abas = await lerAbas(planilha.sheet_id, { cadastro: true });
+  return { planilha, abas, ...lerCadastro(planilha, abas, req.body?.escolha) };
+}
 
-// Texto que a planilha nao deve reinterpretar: com USER_ENTERED "1/3" viraria
-// data e "=algo" viraria formula. O apostrofe inicial forca texto e nao e gravado.
-const comoTexto = (s) => (s ? `'${s}` : s);
+app.post('/api/sheets/:id/colunas', requireAuth, express.json(), async (req, res) => {
+  try {
+    const { planilha, info } = await obterCadastro(req);
+    if (req.body?.confirmar) {
+      const { aba, linha, versao } = info;
+      if (req.body.confirmar !== versao) return res.status(409).json({ error: 'Cabeçalho alterado. Confira novamente.' });
+      await db.prepare('UPDATE planilhas SET cabecalho=? WHERE id=?').run(JSON.stringify({ aba, linha, versao }), planilha.id);
+      info.confirmar = false;
+    }
+    res.json(info);
+  } catch (e) {
+    erroSheets(e, res);
+  }
+});
 
-/**
- * Cria uma conta DIRETO NA PLANILHA, na posicao certa pela data de vencimento,
- * e registra no banco na hora (sem esperar sync). A chave e a mesma que o
- * parser calcula ao ler a linha de volta, entao a proxima sync enxerga como
- * "inalterada" em vez de duplicar.
- */
 app.post('/api/sheets/:id/adicionar', requireAuth, express.json(), async (req, res) => {
   const b = req.body || {};
-  const data = String(b.data || '');
-  const beneficiario = String(b.beneficiario || '').trim();
-  const valor = Number(b.valor);
-  const status = b.status ?? 'pendente';
-  const parcela = String(b.parcela || '').trim() || null;
-  const descricao = String(b.descricao || '').trim();
-
-  if (parsearData(dataParaBr(data)) !== data) return res.status(400).json({ error: 'Vencimento inválido' });
-  if (!beneficiario) return res.status(400).json({ error: 'Informe a loja' });
-  if (!Number.isFinite(valor) || valor <= 0) return res.status(400).json({ error: 'Informe um valor maior que zero' });
-  if (!(status in SITUACAO_NA_PLANILHA)) return res.status(400).json({ error: 'status deve ser "pago" ou "pendente"' });
-
   try {
-    const planilha = await acharPlanilha(req.params.id);
-    const abas = await lerAbas(planilha.sheet_id);
-    const aba = abas.map((a) => ({ ...a, cab: acharCabecalho(a.linhas?.length ? a.linhas : [[]]) })).find((a) => !a.cab.erro);
-    if (!aba) return res.status(422).json({ error: 'Nenhuma aba da planilha tem as colunas Vencimento e Valor' });
-    const { indices, indiceCabecalho } = aba.cab;
-    if (!('loja' in indices) || !('situacao' in indices)) {
-      return res.status(422).json({ error: 'A planilha precisa das colunas Loja e Situação para adicionar contas' });
+    const { planilha, abas, aba, indices, info } = await obterCadastro(req);
+    const { registro, linha, inserir, celulas } = prepararLinha({ aba, indices, info }, b, planilha.id);
+    if (registro) {
+      const { registros } = parsearPlanilha(abas, planilha.id);
+      const existe = await db.prepare("SELECT id FROM despesas WHERE origem='sheets' AND origem_chave=?").get(registro.origem_chave);
+      if (existe || registros.some((r) => r.origem_chave === registro.origem_chave)) {
+        return res.status(409).json({ error: 'Conta repetida. A referência ou a combinação de vencimento, loja e parcela já existe. Campos extras não diferenciam contas.' });
+      }
     }
-
-    const origem_chave = chaveDoRegistro({
-      planilha: planilha.id, data, beneficiario, parcela, descricao: descricao || beneficiario
-    });
-    const { registros } = parsearPlanilha(abas, planilha.id);
-    const jaNoBanco = await db.prepare('SELECT id FROM despesas WHERE origem=\'sheets\' AND origem_chave=?').get(origem_chave);
-    if (jaNoBanco || registros.some((r) => r.origem_chave === origem_chave)) {
-      return res.status(409).json({ error: 'Essa conta já está na planilha (mesmo vencimento, loja e parcela)' });
-    }
-
-    const { linha, inserir } = acharPosicaoInsercao(aba.linhas, indiceCabecalho, indices, data);
-    const celulas = {
-      [indices.vencimento]: data, // ISO: a planilha reconhece como data em qualquer locale
-      [indices.loja]: comoTexto(beneficiario),
-      [indices.valor]: valor,
-      [indices.situacao]: SITUACAO_NA_PLANILHA[status]
-    };
-    if ('quantitativo' in indices && parcela) celulas[indices.quantitativo] = comoTexto(parcela);
-    if ('observacao' in indices && descricao) celulas[indices.observacao] = comoTexto(descricao);
-    // linha vazia pre-existente ja traz a formula do Mes; linha inserida nao
-    if (inserir && 'mes' in indices) celulas[indices.mes] = MESES_PT[Number(data.slice(5, 7)) - 1];
-
     await gravarLinha(planilha.sheet_id, aba.titulo, linha, celulas, inserir);
+    if (!registro) return res.json({ ok: true, soPlanilha: true, aba: aba.titulo, linha });
 
+    const { data, descricao, beneficiario, valor, status, parcela, origem_chave } = registro;
     const id = randomUUID();
     await db.prepare(`
       INSERT INTO despesas (id, data, descricao, beneficiario, valor, status, parcela,
@@ -659,7 +637,7 @@ app.post('/api/sheets/:id/adicionar', requireAuth, express.json(), async (req, r
       VALUES (@id, @data, @descricao, @beneficiario, @valor, @status, @parcela,
         'sheets', @origem_chave, @origem_planilha, @categoria, @perfil, @forma_pagamento, 'alta', 'boleto', 0, @atualizado_em)
     `).run({
-      id, data, descricao: descricao || beneficiario, beneficiario, valor, status, parcela,
+      id, data, descricao, beneficiario, valor, status, parcela,
       origem_chave, origem_planilha: planilha.id,
       categoria: b.categoria || planilha.categoria || PADROES.categoria,
       perfil: b.perfil || planilha.perfil || PADROES.perfil,

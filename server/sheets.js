@@ -97,7 +97,7 @@ async function api(sheetId, caminho, init = {}) {
  * Le todas as abas de UMA planilha. O conjunto devolvido e a planilha inteira,
  * o que permite detectar remocao comparando dentro do escopo dela.
  */
-export async function lerAbas(sheetIdBruto) {
+export async function lerAbas(sheetIdBruto, { cadastro = false } = {}) {
   if (!process.env.GOOGLE_SHEETS_CREDENCIAL) {
     throw new ErroSheets('Integracao nao configurada: falta GOOGLE_SHEETS_CREDENCIAL', 400);
   }
@@ -111,17 +111,28 @@ export async function lerAbas(sheetIdBruto) {
     throw new ErroSheets('A planilha nao tem nenhuma aba.', 422);
   }
 
-  const ranges = titulos.map((t) => `ranges=${encodeURIComponent(`'${t}'!A:H`)}`).join('&');
+  const ranges = titulos.map((t) => `ranges=${encodeURIComponent(nomeAba(t) + '!A:H')}`).join('&');
   const dados = await api(sheetId, `/values:batchGet?${ranges}&majorDimension=ROWS`);
 
+  // Apenas no cadastro: fórmulas e ocupação de todas as colunas, inclusive após Z.
+  const completas = cadastro && await api(sheetId, '/values:batchGet?valueRenderOption=FORMULA&' +
+    titulos.map((t) => 'ranges=' + encodeURIComponent(nomeAba(t))).join('&'));
   return titulos.map((titulo, i) => ({
+    completas: completas?.valueRanges?.[i]?.values || [],
     titulo,
     linhas: dados.valueRanges?.[i]?.values || []
   }));
 }
 
-/** Indice de coluna (0 = A) -> letra. So precisa ate Z: a leitura e A:H. */
-export const colunaLetra = (i) => String.fromCharCode(65 + i);
+const nomeAba = (titulo) => "'" + titulo.replaceAll("'", "''") + "'";
+
+export function colunaLetra(i) {
+  let letras = '';
+  for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) {
+    letras = String.fromCharCode(65 + (n - 1) % 26) + letras;
+  }
+  return letras;
+}
 
 /** Grava um valor numa celula. Exige a planilha compartilhada como editor. */
 export async function atualizarCelula(sheetIdBruto, aba, coluna, linha, valor) {
@@ -167,7 +178,7 @@ export async function gravarLinha(sheetIdBruto, aba, linha, celulas, inserir) {
     body: JSON.stringify({
       valueInputOption: 'USER_ENTERED',
       data: Object.entries(celulas).map(([col, valor]) => ({
-        range: `'${aba}'!${colunaLetra(Number(col))}${linha}`,
+        range: `${nomeAba(aba)}!${colunaLetra(Number(col))}${linha}`,
         values: [[valor]]
       }))
     })

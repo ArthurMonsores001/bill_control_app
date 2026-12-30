@@ -87,6 +87,7 @@ async function initPg() {
         sincronizado_em   TEXT
       );
     `);
+    await client.query('ALTER TABLE planilhas ADD COLUMN IF NOT EXISTS cabecalho TEXT');
     await client.query(`ALTER TABLE despesas ADD COLUMN IF NOT EXISTS origem_planilha TEXT`);
     // Contadores do rate limit. Em serverless cada instancia tem memoria propria,
     // entao o limite de tentativas de login precisa morar no banco.
@@ -290,6 +291,10 @@ sqliteDb.run(`
       sincronizado_em TEXT
     );
   `);
+  const colunas = sqliteDb.exec('PRAGMA table_info(planilhas)')[0].values;
+  if (!colunas.some((c) => c[1] === 'cabecalho')) {
+    sqliteDb.run('ALTER TABLE planilhas ADD COLUMN cabecalho TEXT');
+  }
   sqliteDb.run(`
     CREATE TABLE IF NOT EXISTS integracoes_status (
       chave TEXT PRIMARY KEY,

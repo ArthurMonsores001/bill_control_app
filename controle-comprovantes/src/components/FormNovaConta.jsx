@@ -1,103 +1,152 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
-import { parseValorParaFloat } from '../services/groqClient.js';
-import { sheetsAdicionar } from '../services/api.js';
+import { sheetsAdicionar, sheetsColunas } from '../services/api.js';
 import { buttonVariants } from '@/components/ui/button';
-import { todayIso } from '../utils/formatters.js';
 
-// Cria uma conta direto na planilha. O servidor escolhe a linha pela data de
-// vencimento; aqui so coleta e valida o que o usuario digitou (ou a IA leu).
-export default function FormNovaConta({ inicial = {}, planilhas, planilhaId, onSalvo, onDescartar }) {
+const nomes = { data: 'Vencimento', beneficiario: 'Loja', valor: 'Valor', parcela: 'Parcela', descricao: 'Observação', status: 'Situação' };
+
+export default function FormNovaConta({ planilhas, planilhaId, ...props }) {
+  const [id, selecionar] = useState(planilhaId);
+  const [salvando, setSalvando] = useState(false);
+  const planilha = planilhas?.find((p) => p.id === id) || planilhas?.[0];
+  return (
+    <div className="revisao break-words">
+      {planilhas?.length > 1 && (
+        <label className="field">
+          <span>Planilha</span>
+          <select value={planilha.id} disabled={salvando} onChange={(e) => selecionar(e.target.value)}>
+            {planilhas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+          </select>
+        </label>
+      )}
+      {planilha
+        ? <Campos key={planilha.id} planilha={planilha} salvando={salvando} setSalvando={setSalvando} {...props} />
+        : <p>Ligue uma planilha em Contas &gt; Pendências.</p>}
+      <button type="button" className={buttonVariants({ variant: 'outline' })} onClick={props.onDescartar} disabled={salvando}>
+        Cancelar
+      </button>
+    </div>
+  );
+}
+
+function Campos({ inicial = {}, planilha, salvando, setSalvando, onSalvo }) {
   const [f, setF] = useState({
-    planilha: planilhaId || planilhas?.[0]?.id || '',
-    data: inicial.data || todayIso(),
-    beneficiario: inicial.beneficiario || '',
+    data: inicial.data || '', beneficiario: inicial.beneficiario || '',
     valor: inicial.valor != null ? String(inicial.valor).replace('.', ',') : '',
-    parcela: '',
-    descricao: inicial.descricao || '',
+    parcela: inicial.parcela || '', descricao: [inicial.descricao, inicial.observacao].filter(Boolean).join(' · '),
     status: inicial.status === 'pago' ? 'pago' : 'pendente'
   });
+  const [info, setInfo] = useState(null);
   const [erro, setErro] = useState('');
-  const [salvando, setSalvando] = useState(false);
+  const [consulta, consultar] = useState({});
+  const [escolha, escolher] = useState({});
+  const enviando = useRef(false);
+  const dataInput = useRef(null);
 
-  const mudar = (campo) => (e) => setF((prev) => ({ ...prev, [campo]: e.target.value }));
-
-  const salvar = async () => {
-    const valor = parseValorParaFloat(f.valor);
-    if (!f.planilha) return setErro('Nenhuma planilha ligada. Ligue uma em Contas > Pendências.');
-    if (!f.beneficiario.trim()) return setErro('Informe a loja.');
-    if (isNaN(valor) || valor <= 0) return setErro('Informe um valor maior que zero.');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(f.data)) return setErro('Informe um vencimento válido.');
-
+  useEffect(() => {
+    let ativo = true;
+    setInfo(null);
     setErro('');
+    sheetsColunas(planilha.id, consulta).then((r) => {
+      if (!ativo) return;
+      if (r.error) return setErro(r.error);
+      escolher({ aba: r.aba, linha: r.linha });
+      setInfo(r);
+      setF((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => !k.startsWith('extra'))));
+    }).catch((e) => { if (ativo) setErro(e.message); });
+    return () => { ativo = false; };
+  }, [planilha.id, consulta]);
+
+  const falha = erro && <div role="alert" className="erro-form">{planilha.nome}: {erro}</div>;
+  if (!info) return erro ? <>{falha}<button type="button" onClick={() => consultar({})}>Tentar novamente</button></>
+    : <p role="status">Lendo colunas de {planilha.nome}...</p>;
+
+  const { colunas, versao } = info;
+  if (info.confirmar) {
+    const mudou = escolha.aba !== info.aba || escolha.linha !== info.linha;
+    return (
+      <div className="flex flex-col gap-2">
+        <p>Confira o cabeçalho de {planilha.nome} antes de adicionar contas.</p>
+        <label className="field"><span>Aba</span>
+          <select value={escolha.aba} onChange={(e) => escolher({ ...escolha, aba: e.target.value })}>
+            {info.abas.map((aba) => <option key={aba}>{aba}</option>)}
+          </select>
+        </label>
+        <label className="field"><span>Linha do cabeçalho</span>
+          <input type="number" min="1" value={escolha.linha || ''} onChange={(e) => escolher({ ...escolha, linha: Number(e.target.value) })} />
+        </label>
+        {!mudou && <p>{colunas.map((c) => c.nome).join(' · ') || 'Sem campos editáveis'}</p>}
+        <button type="button" className={buttonVariants()} disabled={!escolha.linha || (!mudou && !colunas.length)}
+          onClick={() => consultar({ escolha, confirmar: mudou ? undefined : versao })}>
+          {mudou ? 'Conferir colunas' : 'Confirmar cabeçalho'}
+        </button>
+      </div>
+    );
+  }
+
+  const tem = (k) => colunas.some((c) => c.campo === k);
+  const faltam = ['data', 'valor'].filter((k) => !colunas.some((c) => c.campo === k && !c.extra && f[k].trim()));
+  const motivo = faltam.length ? 'falta ' + faltam.map((k) => nomes[k]).join(' e ') + ' entre A e H'
+    : !info.sincronizavel ? 'o cabeçalho está fora da leitura do app' : '';
+  const bloqueio = !motivo && info.temSituacao && (info.situacaoFora || !tem('status'));
+  const ausentes = Object.keys(nomes).filter((k) => !tem(k) && (k === 'status' ? inicial.status : f[k]));
+  const extras = colunas.filter((c) => c.extra);
+  const mudar = (k) => (e) => setF({ ...f, [k]: e.target.value });
+
+  async function salvar() {
+    if (enviando.current) return;
+    const dados = Object.fromEntries(colunas.map(({ campo }) => [campo, (f[campo] || '').trim()]));
+    if (dataInput.current?.validity.badInput) return setErro('Vencimento inválido.');
+    if (!Object.keys(dados).some((k) => k !== 'status' && dados[k])) return setErro('Preencha pelo menos um campo além da Situação.');
+    if (dados.valor) {
+      if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?$|^\d+\.\d{1,2}$/.test(dados.valor)) return setErro('Valor inválido.');
+      if (dados.valor.includes(',') || /\.\d{3}$/.test(dados.valor)) dados.valor = dados.valor.replaceAll('.', '').replace(',', '.');
+      if (Number(dados.valor) <= 0) return setErro('Informe um valor maior que zero.');
+    }
+    enviando.current = true;
     setSalvando(true);
+    setErro('');
     try {
-      const r = await sheetsAdicionar(f.planilha, {
-        data: f.data,
-        beneficiario: f.beneficiario.trim(),
-        valor: Math.round(valor * 100) / 100,
-        parcela: f.parcela.trim(),
-        descricao: f.descricao.trim(),
-        status: f.status
-      });
-      // jsonOuErro nao lanca em 409 (a tela de sync usa esse status): trata aqui
-      if (r.status === 409) return setErro(r.error);
-      onSalvo(r);
+      const r = await sheetsAdicionar(planilha.id, { ...dados, versao });
+      if (r.error) return setErro(r.error);
+      onSalvo({ ...r, mensagem: r.soPlanilha ? 'Conta salva só na planilha porque ' + motivo + '.' : 'Conta adicionada na planilha' });
     } catch (e) {
       setErro(e.message);
     } finally {
+      enviando.current = false;
       setSalvando(false);
     }
-  };
+  }
 
   return (
-    <div className="revisao">
+    <fieldset disabled={salvando} className="flex min-w-0 flex-col gap-2">
       <div className="grade-form">
-        <label className="field">
-          <span>Vencimento</span>
-          <input type="date" value={f.data} onChange={mudar('data')} />
-        </label>
-        <label className="field">
-          <span>Loja</span>
-          <input type="text" value={f.beneficiario} onChange={mudar('beneficiario')} placeholder="Ex.: Autopeças Silva" />
-        </label>
-        <label className="field">
-          <span>Valor (R$)</span>
-          <input type="text" inputMode="decimal" className="mono" value={f.valor} onChange={mudar('valor')} placeholder="0,00" />
-        </label>
-        <label className="field">
-          <span>Parcela (opcional)</span>
-          <input type="text" value={f.parcela} onChange={mudar('parcela')} placeholder="Ex.: 1/3" />
-        </label>
-        <label className="field">
-          <span>Situação</span>
-          <select value={f.status} onChange={mudar('status')}>
-            <option value="pendente">Aberto</option>
-            <option value="pago">Pago</option>
-          </select>
-        </label>
-        {planilhas?.length > 1 && (
-          <label className="field">
-            <span>Planilha</span>
-            <select value={f.planilha} onChange={mudar('planilha')}>
-              {planilhas.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
-            </select>
+        {colunas.map(({ campo, nome, col }) => (
+          <label key={col} className="field min-w-0">
+            <span>{nome}</span>
+            {campo === 'status' ? (
+              <select value={f.status} onChange={mudar(campo)}>
+                <option value="pendente">Aberto</option>
+                <option value="pago">Pago</option>
+              </select>
+            ) : (
+              <input type={campo === 'data' ? 'date' : 'text'} ref={campo === 'data' ? dataInput : null}
+                inputMode={campo === 'valor' ? 'decimal' : undefined} value={f[campo] || ''} onChange={mudar(campo)} />
+            )}
           </label>
-        )}
-        <label className="field field-cheio">
-          <span>Observação (opcional)</span>
-          <input type="text" value={f.descricao} onChange={mudar('descricao')} placeholder="Ex.: Boleto peça do motor" />
-        </label>
+        ))}
       </div>
-      {erro ? <div className="erro-form">{erro}</div> : null}
-      <div className="acoes-revisao">
-        <button type="button" className={buttonVariants()} onClick={salvar} disabled={salvando}>
-          <Check size={15} /> Adicionar na planilha
-        </button>
-        <button type="button" className={buttonVariants({ variant: 'outline' })} onClick={onDescartar} disabled={salvando}>
-          Cancelar
-        </button>
-      </div>
-    </div>
+      {!colunas.length && <p>Sem campos editáveis em {planilha.nome}.</p>}
+      {!!ausentes.length && <p>Dados que não serão salvos em {planilha.nome}: {ausentes.map((k) => nomes[k]).join(', ')}.</p>}
+      {!!extras.length && <p>Só na planilha: {extras.map((c) => c.nome).join(', ')}. Para o app ler campos reconhecidos, mova-os para A até H.</p>}
+      {motivo && <p role="status">Esta conta ficará só na planilha porque {motivo}.</p>}
+      {!motivo && !info.temSituacao && <p>Sem coluna Situação, a conta entra como paga.</p>}
+      {bloqueio && <p role="alert">Use uma coluna Situação sem fórmula de A até H em {planilha.nome}.</p>}
+      {falha}
+      {(erro || bloqueio) && <button type="button" onClick={() => consultar({})}>Recarregar colunas</button>}
+      <button type="button" className={buttonVariants()} onClick={salvar} disabled={salvando || bloqueio || !colunas.length}>
+        <Check size={15} /> Adicionar na planilha
+      </button>
+    </fieldset>
   );
 }

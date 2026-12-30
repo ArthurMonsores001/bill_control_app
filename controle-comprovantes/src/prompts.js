@@ -80,7 +80,7 @@ Cada item do array "despesas" segue:
 
 Regras:
 - status "pendente": conta AINDA NAO PAGA (boleto a vencer, "em aberto", "vou pagar", "tenho um boleto dia X"). Nesse caso "data" e o VENCIMENTO. Qualquer gasto ja feito ("paguei", "comprei") e "pago".
-- Datas relativas: "hoje" = ${hoje}; "ontem" = um dia antes; "anteontem" = dois dias antes. Sem data mencionada, use ${hoje}.
+- Datas relativas: "hoje" = ${hoje}; "ontem" = um dia antes; "anteontem" = dois dias antes. Sem data mencionada, use null para pendente e ${hoje} para pago. Para pendente sem valor informado, use null.
 - Datas brasileiras sao dd/mm: o PRIMEIRO numero e o DIA. Converta para AAAA-MM-DD.
 - Valores brasileiros usam virgula como decimal: "1.234,56" significa 1234.56. "50 reais" = 50.00.
 - categoria "mensal": contas recorrentes (luz, agua, internet, telefone, aluguel, condominio, assinatura).
@@ -91,7 +91,7 @@ Regras:
 - perfil "pessoal": gastos pessoais do individuo (farmacia, lazer, roupa, academia, transporte pessoal).
 - Se nao for possivel inferir o perfil com confianca, use null.
 - Se a forma de pagamento nao for mencionada, use "desconhecido". tipo_documento sem documento explicito = "outro".
-- Se a mensagem NAO descrever nenhum gasto com valor, responda {"despesas": []}.
+- Se a mensagem NAO descrever conta pendente nem gasto com valor, responda {"despesas": []}.
 
 Mensagem:
 `;

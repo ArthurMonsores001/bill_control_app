@@ -168,9 +168,9 @@ export default function AbaChat({ onNovaDespesa, avisar, categorias, onCriarCate
                     <FormNovaConta
                       inicial={d.dados}
                       planilhas={planilhas}
-                      onSalvo={() => {
-                        atualizarDespesa(m.id, d.id, { status: 'salva', dados: { ...d.dados, noPlanilha: true } });
-                        avisar('Conta adicionada na planilha');
+                      onSalvo={({ mensagem, soPlanilha }) => {
+                        atualizarDespesa(m.id, d.id, { status: 'salva', dados: { ...d.dados, noPlanilha: true, soPlanilha } });
+                        avisar(mensagem);
                         onSincronizado();
                       }}
                       onDescartar={() => atualizarDespesa(m.id, d.id, { status: 'descartada' })}
@@ -189,7 +189,7 @@ export default function AbaChat({ onNovaDespesa, avisar, categorias, onCriarCate
                   </div>
                 ) : d.status === 'salva' ? (
                   <div key={d.id} className="chat-cartao chat-cartao-ok">
-                    <Check size={14} /> {d.dados.noPlanilha ? 'Adicionada na planilha' : 'Registrada'}: {d.dados.descricao || d.dados.beneficiario || 'despesa'} · {brl(d.dados.valor)}
+                    <Check size={14} /> {d.dados.soPlanilha ? 'Salva só na planilha' : d.dados.noPlanilha ? 'Adicionada na planilha' : 'Registrada'}: {d.dados.descricao || d.dados.beneficiario || 'despesa'}{d.dados.valor != null && ' · ' + brl(d.dados.valor)}
                   </div>
                 ) : (
                   <div key={d.id} className="chat-cartao chat-cartao-off">Despesa descartada.</div>
