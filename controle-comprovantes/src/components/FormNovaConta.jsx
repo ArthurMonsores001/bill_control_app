@@ -111,7 +111,7 @@ function Campos({ f, setF, inicial = {}, planilha, salvando, setSalvando, onSalv
     try {
       const r = await sheetsAdicionar(planilha.id, { ...dados, versao });
       if (r.error) return setErro(r.error);
-      onSalvo({ ...r, mensagem: r.soPlanilha ? 'Conta salva só na planilha porque ' + motivo + '.' : 'Conta adicionada na planilha' });
+      onSalvo({ ...r, dados, mensagem: r.soPlanilha ? 'Conta salva só na planilha porque ' + motivo + '.' : 'Conta adicionada na planilha' });
     } catch (e) {
       setErro(e.message);
     } finally {

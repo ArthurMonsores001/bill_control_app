@@ -168,8 +168,12 @@ export default function AbaChat({ onNovaDespesa, avisar, categorias, onCriarCate
                     <FormNovaConta
                       inicial={d.dados}
                       planilhas={planilhas}
-                      onSalvo={({ mensagem, soPlanilha }) => {
-                        atualizarDespesa(m.id, d.id, { status: 'salva', dados: { ...d.dados, noPlanilha: true, soPlanilha } });
+                      onSalvo={({ mensagem, soPlanilha, dados }) => {
+                        const { descricao, beneficiario, valor } = dados;
+                        atualizarDespesa(m.id, d.id, {
+                          status: 'salva',
+                          dados: { descricao, beneficiario, valor: valor ? Number(valor) : null, noPlanilha: true, soPlanilha }
+                        });
                         avisar(mensagem);
                         onSincronizado();
                       }}
