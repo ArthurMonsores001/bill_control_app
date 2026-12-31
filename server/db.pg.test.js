@@ -24,9 +24,11 @@ describe.skipIf(!isPostgres)('transacao no Postgres', () => {
       await espera(50); // outra "requisicao" roda neste meio tempo
       throw new Error('falha proposital');
     });
+    // Observe a rejeição antes de aguardar a segunda conexão do Postgres.
+    const rollback = expect(tx).rejects.toThrow('falha proposital');
     await espera(10);
     await inserir(fora);
-    await expect(tx).rejects.toThrow('falha proposital');
+    await rollback;
 
     expect(await existe(dentro)).toBe(false);
     expect(await existe(fora)).toBe(true);

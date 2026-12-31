@@ -51,7 +51,7 @@ export const sheetsSync = (id, confirmarRemocao = false, padroes = {}, porLinha 
 export const sheetsMarcarSituacao = (despesaId, status) =>
   comJson(`/api/sheets/despesas/${despesaId}/situacao`, 'PUT', { status });
 
-/** Cria a conta direto na planilha (posicao pela data) e no banco. 409 = ja existe. */
+export const sheetsColunas = (id, opcoes) => comJson(`/api/sheets/${id}/colunas`, 'POST', opcoes);
 export const sheetsAdicionar = (id, conta) => comJson(`/api/sheets/${id}/adicionar`, 'POST', conta);
 
 export const buscarDuplicatas = () => fetch('/api/duplicatas').then(jsonOuErro);

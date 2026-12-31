@@ -213,11 +213,11 @@ export default function AbaPendencias({ pendencias, docs = [], categorias, cores
 
       {novaConta && planilhaAtiva && (
         <div className="card flex flex-col gap-3">
-          <span className="text-sm font-medium">Nova conta em {planilhaAtiva.nome}</span>
+          <span className="text-sm font-medium">Nova conta{estado.planilhas.length === 1 && ' em ' + planilhaAtiva.nome}</span>
           <FormNovaConta
             planilhas={estado.planilhas}
             planilhaId={planilhaAtiva.id}
-            onSalvo={() => { setNovaConta(false); avisar('Conta adicionada na planilha'); aposMudanca(); }}
+            onSalvo={({ mensagem }) => { setNovaConta(false); avisar(mensagem); aposMudanca(); }}
             onDescartar={() => setNovaConta(false)}
           />
         </div>

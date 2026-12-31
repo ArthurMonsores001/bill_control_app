@@ -108,7 +108,7 @@ function acharAlias(headerNormalizado) {
 }
 
 /** Mapeia o cabecalho da aba para indices de coluna. Null se faltar coluna obrigatoria. */
-export function mapearColunas(linhaCabecalho) {
+export function mapearColunas(linhaCabecalho, obrigatorias = OBRIGATORIAS) {
   const indices = {};
   (linhaCabecalho || []).forEach((celula, i) => {
     const campo = acharAlias(normalizar(celula));
@@ -116,7 +116,7 @@ export function mapearColunas(linhaCabecalho) {
     // sobrescrever a "Vencimento" ja encontrada
     if (campo && !(campo in indices)) indices[campo] = i;
   });
-  const faltando = OBRIGATORIAS.filter((c) => !(c in indices));
+  const faltando = obrigatorias.filter((c) => !(c in indices));
   return faltando.length ? { erro: `faltam colunas: ${faltando.join(', ')}` } : { indices };
 }
 
